@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Krahasimi i Konfigurimeve</title>
+<style>
+/* VOICE: workshop logbook, factual. IDEA: a mechanic's before/after inspection sheet.
+   PICTURE: the before/after comparison table is the working surface. COLOUR: white/graphite, blue, green = same, amber = unconfirmed, red = changed.
+   TYPE: system UI + monospace for values/hex. LAYOUT: tabs across top, one column, tables scroll on phone. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#101317);--card:light-dark(#fff,#191d23);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#5b6370,#9aa3af);--line:light-dark(#dde1e6,#2a3039);--blue:#2563eb;--grn:#16a34a;--amb:#b45309;--red:#dc2626}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:16px max(3vw,12px) 48px}
+h1{font-size:26px;line-height:1.1;margin:0}h2{font-size:19px;margin:0 0 10px}h3{font-size:16px;margin:14px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+.mute{color:var(--mute);font-size:14px}.mono,code,pre,td.v{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+button,.btn{font:600 15px system-ui,sans-serif;min-height:42px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}button.x{min-height:32px;padding:0 9px;font-size:13px}
+input,select,textarea{font:16px system-ui,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;min-height:160px}
+label{display:block;font-size:13px;color:var(--mute);margin-bottom:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}@media(max-width:760px){.two{grid-template-columns:1fr}}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
+.pill{font-size:12px;padding:2px 8px;border-radius:99px;font-weight:600;white-space:nowrap}
+.s-same{background:#16a34a1f;color:var(--grn)}.s-chg{background:#dc26261f;color:var(--red)}.s-unc{background:#b453091f;color:var(--amb)}.s-one{background:#2563eb1f;color:var(--blue)}
+nav{display:flex;gap:4px;overflow-x:auto;margin-top:12px;border-bottom:1px solid var(--line)}
+nav button{border:0;border-radius:0;background:none;color:var(--mute);min-height:44px;flex:none}nav button.on{color:var(--blue);box-shadow:inset 0 -3px 0 var(--blue)}
+.tab{display:none}.tab.on{display:block}
+.note{border-left:4px solid var(--amb);padding:8px 12px;background:#b4530912;border-radius:6px}
+pre{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:420px;overflow:auto;margin:0}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{nav,.noprint{display:none!important}.tab{display:none!important}#t-rap{display:block!important}.card{border:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="row noprint" style="justify-content:space-between">
+  <div><h1>Krahasimi i Konfigurimeve</h1><div class="mute">Mjet vetëm për lexim dhe krahasim · të dhënat ruhen vetëm në këtë shfletues · <a href="./">← Auto Diagnostika</a></div></div>
+  <div class="row"><label for="caseSel" style="margin:0">Rasti</label><select id="caseSel" style="width:auto;max-width:280px"></select><button id="bNewCase" class="x">Rast i ri</button></div>
+</div>
+<div id="newCase" class="card noprint" style="display:none">
+  <form id="fCase" class="grid">
+    <div><label for="ncBrand">Marka</label><select id="ncBrand"><option value="audi">Audi / VW</option><option value="mercedes">Mercedes-Benz</option></select></div>
+    <div><label for="ncTitle">Automjeti</label><input id="ncTitle" required placeholder="p.sh. Mercedes GLA 2020"></div>
+    <div style="align-self:end" class="row"><button class="pri">Krijo rastin</button><button type="button" id="ncCancel">Anulo</button></div>
+  </form>
+</div>
+<div class="row noprint" style="margin-top:10px"><span id="brandPill" class="pill s-one"></span><input id="veh" style="width:auto;min-width:240px;flex:1 1 240px" aria-label="Automjeti" placeholder="Automjeti"><button id="bDelCase" class="x">Fshi rastin</button></div>
+<nav id="nav" class="noprint">
+  <button data-t="inv" data-b="mercedes">Çka ka vetura</button><button data-t="chg" data-b="mercedes">Çka duhet ndryshuar</button><button data-t="tst" data-b="mercedes">Provat</button>
+  <button data-t="sk">Skanimet</button><button data-t="kr">Krahasimi</button><button data-t="lc">Long Coding</button><button data-t="cp" data-b="audi">Wireless CarPlay</button><button data-t="dok">Dokumentacioni</button><button data-t="rap">Raporti</button><button data-t="cfg">Të dhënat</button>
+</nav>
+
+<!-- MERCEDES: ÇKA KA VETURA -->
+<section id="t-inv" class="tab">
+  <div class="card">
+    <h2>Çka ka vetura</h2>
+    <p class="mute" style="margin-top:0">Plotëso nga raporti XENTRY/servisi (importoje te Skanimet) ose me dorë nga ekrani i veturës. Çdo vlerë ruan burimin e vet. Viti 2020 vetëm nuk e përcakton variantin.</p>
+    <div class="note"><b>Leximi me pajisje:</b> projekti nuk ka integrim të dokumentuar me pajisje diagnostike Mercedes. Adapteri ELM327 i Auto Diagnostika lexon vetëm të dhëna OBD-II standarde: <b>VIN-in</b> (nëse vetura e jep) dhe defektet e motorit. Të dhënat e multimedias (numri i pjesës, HW/SW, rajoni, hartat, aktivizimi) merren nga raporti XENTRY i servisit ose nga ekrani.</div>
+    <div class="row" style="margin-top:12px"><select id="invScan" style="width:auto;max-width:320px" aria-label="Skanimi"></select><button id="bFill">Plotëso fushat bosh nga skanimi</button><span id="fillMsg" class="mute"></span></div>
+  </div>
+  <div class="card"><h2>Varianti</h2><div id="variant"></div></div>
+  <div class="card"><div class="scroll"><table id="invTab"></table></div></div>
+</section>
+
+<!-- MERCEDES: ÇKA DUHET NDRYSHUAR -->
+<section id="t-chg" class="tab">
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Çka duhet ndryshuar</h2><div class="row"><label for="target" style="margin:0">Rajoni i synuar</label><input id="target" style="width:auto"></div></div>
+    <div id="nextStep" style="margin-top:12px"></div>
+  </div>
+  <div class="card"><div class="scroll"><table id="chkTab"></table></div>
+    <p class="mute">Ky mjet vetëm lexon dhe krahason. Hapat e ndryshimit kryhen nga servisi i autorizuar; shkarko raportin te “Raporti” për t’ia dhënë servisit.</p></div>
+</section>
+
+<!-- MERCEDES: PROVAT -->
+<section id="t-tst" class="tab">
+  <div class="card">
+    <h2>Provat në veturë (para / pas)</h2>
+    <div class="scroll"><table id="tstTab"></table></div>
+  </div>
+</section>
+
+<!-- SKANIMET -->
+<section id="t-sk" class="tab on">
+  <div class="card">
+    <h2>Shto skanim</h2>
+    <div class="grid">
+      <div><label for="nName">Emri</label><input id="nName" placeholder="p.sh. 5F para ndryshimit"></div>
+      <div><label for="nLabel">Faza</label><select id="nLabel"><option value="para">Para</option><option value="pas">Pas</option><option value="tjeter">Tjetër</option></select></div>
+      <div><label for="nDate">Data e leximit</label><input id="nDate" type="date"></div>
+      <div><label for="nFile">Skedar TXT/CSV</label><input id="nFile" type="file" accept=".txt,.csv,text/plain,text/csv"></div>
+    </div>
+    <label for="nRaw" style="margin-top:10px">Teksti i kopjuar nga OBDeleven (ruhet i pandryshuar)</label>
+    <textarea id="nRaw" placeholder="Ngjit këtu tekstin e skanimit, backup-it ose të leximit të modulit…"></textarea>
+    <div class="row" style="margin-top:10px"><button id="bAdd" class="pri">Lexo dhe ruaj skanimin</button><span id="addMsg" class="mute"></span></div>
+  </div>
+  <div class="card"><h2>Skanimet e ruajtura</h2><div id="scanList"></div></div>
+  <div class="card" id="scanView" style="display:none">
+    <div class="row" style="justify-content:space-between"><h2 id="svTitle" style="margin:0"></h2><button id="svClose" class="x">Mbyll</button></div>
+    <div class="two" style="margin-top:10px">
+      <div><h3>Teksti origjinal</h3><pre id="svRaw"></pre></div>
+      <div><h3>Rezultati i leximit</h3><div class="scroll"><table id="svRows"></table></div>
+        <div id="svUnparsed" class="mute" style="margin-top:8px"></div>
+        <h3>Shto rresht manualisht</h3>
+        <form id="fMan" class="grid">
+          <div><label for="mMod">Moduli</label><input id="mMod" maxlength="4" placeholder="5F"></div>
+          <div><label for="mName">Emri i modulit</label><input id="mName" placeholder="Information Electronics"></div>
+          <div><label for="mCh">Kanali</label><input id="mCh" required placeholder="Software version"></div>
+          <div><label for="mVal">Vlera</label><input id="mVal" placeholder="lëre bosh nëse mungon"></div>
+          <div><label for="mDate">Data</label><input id="mDate" type="date"></div>
+          <div style="align-self:end"><button class="pri">Shto</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- KRAHASIMI -->
+<section id="t-kr" class="tab">
+  <div class="card">
+    <h2>Krahaso dy skanime</h2>
+    <div class="grid">
+      <div><label for="selA">Para</label><select id="selA"></select></div>
+      <div><label for="selB">Pas</label><select id="selB"></select></div>
+      <div><label for="fMod">Moduli</label><select id="fMod"></select></div>
+      <div><label for="fTxt">Kërko</label><input id="fTxt" placeholder="kanal ose vlerë"></div>
+    </div>
+    <label class="row" style="margin-top:8px;color:var(--ink);font-size:15px"><input id="fDiff" type="checkbox" style="width:auto"> Vetëm dallimet</label>
+  </div>
+  <div class="card"><div id="krSum" class="row"></div><div class="scroll" style="margin-top:10px"><table id="krTab"></table></div></div>
+</section>
+
+<!-- LONG CODING -->
+<section id="t-lc" class="tab">
+  <div class="card">
+    <h2>Dallimet e Long Coding sipas byte dhe bit</h2>
+    <p class="mute" style="margin-top:0">Përdor skanimet e zgjedhura te Krahasimi. Interpretimi i bitit shfaqet vetëm kur ke shtuar dokumentacion për të njëjtin part number dhe version.</p>
+    <div id="lcOut"></div>
+  </div>
+</section>
+
+<!-- CARPLAY -->
+<section id="t-cp" class="tab">
+  <div class="card">
+    <h2>Diagnostikimi i Wireless CarPlay</h2>
+    <div class="grid" id="cpTests"></div>
+    <div class="grid" style="margin-top:10px">
+      <div><label for="cpWlan">Statusi WLAN</label><input id="cpWlan" placeholder="nga leximi i modulit"></div>
+      <div><label for="cpLic">Statusi i licencës</label><input id="cpLic" placeholder="nga leximi ose nga servisi"></div>
+      <div><label for="cpCause">Shkaku</label><select id="cpCause"><option>I pakonfirmuar</option><option>I konfirmuar</option></select></div>
+      <div><label for="cpHyp">Hipoteza / shënim</label><input id="cpHyp"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Adaptations përkatëse (të lexuara)</h2>
+    <form id="fAd" class="grid">
+      <div><label for="adMod">Moduli</label><input id="adMod" placeholder="5F"></div>
+      <div><label for="adName">Adaptation</label><input id="adName" required></div>
+      <div><label for="adVal">Vlera e lexuar</label><input id="adVal"></div>
+      <div><label for="adSrc">Burimi / data</label><input id="adSrc"></div>
+      <div style="align-self:end"><button class="pri">Shto</button></div>
+    </form>
+    <div class="scroll" style="margin-top:10px"><table id="adTab"></table></div>
+  </div>
+  <div class="card">
+    <h2>DTC</h2>
+    <form id="fDtc" class="grid">
+      <div><label for="dCode">Kodi</label><input id="dCode" required placeholder="B201200"></div>
+      <div><label for="dMod">Moduli</label><input id="dMod"></div>
+      <div><label for="dDesc">Përshkrimi (si në skanim)</label><input id="dDesc"></div>
+      <div><label for="dSt">Statusi</label><input id="dSt" placeholder="aktiv / statik / sporadik"></div>
+      <div style="align-self:end"><button class="pri">Shto</button></div>
+    </form>
+    <div class="scroll" style="margin-top:10px"><table id="dtcTab"></table></div>
+  </div>
+</section>
+
+<!-- DOKUMENTACIONI -->
+<section id="t-dok" class="tab">
+  <div class="card">
+    <h2>Dokumentacioni për interpretimin e bit-eve</h2>
+    <p class="mute" style="margin-top:0">Ngjit rreshta në formatin <code>part number;version;byte;bit;përshkrimi</code>. Interpretimi përdoret vetëm kur part number dhe versioni përputhen me skanimin.</p>
+    <textarea id="docIn" style="min-height:100px" placeholder="TEST000001;T001;2;3;Shembull testues"></textarea>
+    <div class="row" style="margin-top:8px"><button id="bDoc" class="pri">Shto dokumentacionin</button><span id="docMsg" class="mute"></span></div>
+    <div class="scroll" style="margin-top:10px"><table id="docTab"></table></div>
+  </div>
+  <div class="card" data-b="mercedes">
+    <h2>Mercedes: përputhshmëria e paketës së hartave</h2>
+    <p class="mute" style="margin-top:0">Shto vetëm atë që konfirmon një dokument ose servisi për <b>numrin e pjesës + versionin SW</b> të njësisë. Pa rresht që përputhet, rezultati mbetet “Përputhshmëria e pakonfirmuar”.</p>
+    <form id="fMbDoc" class="grid">
+      <div><label for="mdPn">Numri i pjesës</label><input id="mdPn" required></div>
+      <div><label for="mdSw">Versioni SW</label><input id="mdSw" required></div>
+      <div><label for="mdPkg">Paketa</label><input id="mdPkg" value="Europe/ECE"></div>
+      <div><label for="mdFw">Sipas dokumentit</label><select id="mdFw"><option value="aktual">Lejohet me firmware-in aktual</option><option value="kerkon">Kërkon firmware tjetër</option><option value="jo">Nuk mbështetet</option></select></div>
+      <div><label for="mdSrc">Burimi (dokumenti / servisi)</label><input id="mdSrc" required></div>
+      <div style="align-self:end"><button class="pri">Shto</button></div>
+    </form>
+    <div class="scroll" style="margin-top:10px"><table id="mbDocTab"></table></div>
+  </div>
+</section>
+
+<!-- RAPORTI -->
+<section id="t-rap" class="tab">
+  <div class="card">
+    <div class="row noprint" style="justify-content:space-between"><h2 style="margin:0">Raporti</h2>
+      <div class="row"><button id="bCsv">Shkarko CSV</button><button id="bTxt">Shkarko përmbledhjen</button><button id="bCopy">Kopjo</button><button id="bPrint">Printo / PDF</button></div></div>
+    <div class="noprint" style="margin-top:10px"><label for="conf">Gjendja e konfirmuar (shënime të tua)</label><textarea id="conf" style="min-height:80px;font-family:inherit;font-size:15px"></textarea></div>
+    <div id="rep" style="margin-top:12px"></div>
+  </div>
+</section>
+
+<!-- TË DHËNAT -->
+<section id="t-cfg" class="tab">
+  <div class="card">
+    <h2>Të dhënat</h2>
+    <p class="mute" style="margin-top:0">Gjithçka ruhet vetëm në këtë shfletues. Asgjë nuk dërgohet në internet dhe asgjë nuk shkruhet në veturë.</p>
+    <div class="row">
+      <button id="bDemo">Rivendos demon Audi A6 2020</button>
+      <button id="bDemoMb">Rivendos demon Mercedes GLA 2020</button>
+      <button id="bTest">Shto shembullin testues (Long Coding)</button>
+      <button id="bTestMb">Import testues XENTRY (fiktiv)</button>
+      <button id="bExp">Shkarko kopjen (JSON)</button>
+      <label class="btn" for="fImp" style="color:var(--ink);font-size:15px;margin:0">Ngarko kopjen</label><input id="fImp" type="file" accept=".json" hidden>
+      <button id="bWipe">Fshi të gjitha</button>
+    </div>
+    <div id="cfgMsg" class="mute" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <h2>Udhëzime</h2>
+    <ol>
+      <li>Hape <b>config.html</b> në Chrome ose Edge: online te <code>obd.cs-rks.com/config.html</code>, ose lokalisht me dy klikime mbi skedarin. Punon edhe pa internet.</li>
+      <li>Te <b>Skanimet</b>: ngjit tekstin nga OBDeleven ose zgjidh një skedar TXT/CSV, zgjidh fazën (Para/Pas) dhe shtyp “Lexo dhe ruaj”. Hape skanimin për të krahasuar tekstin origjinal me rezultatin e leximit dhe për të shtuar rreshta manualisht.</li>
+      <li>Te <b>Krahasimi</b>: zgjidh skanimin Para dhe Pas. Pa skanim Pas, çdo vlerë shënohet “E pakonfirmuar”.</li>
+      <li>Te <b>Long Coding</b>: dallimet shfaqen kur të dy skanimet kanë Long Coding për të njëjtin modul.</li>
+      <li>Te <b>Raporti</b>: shkarko CSV-në ose përmbledhjen, ose printoje si PDF.</li>
+    </ol>
+    <p class="mute">CSV pranohet me kolonat <code>moduli;emri;kanali;vlera;data</code> (ose me kokë në anglisht: module, channel, value, date). Teksti i lirë lexohet rresht pas rreshti: koka e modulit (p.sh. <code>5F - Information Electronics</code>), rreshtat <code>Emri: Vlera</code> ose <code>Emri = Vlera</code>, dhe kodet DTC.</p>
+  </div>
+</section>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtD=s=>s?s.split('-').reverse().join('.'):'';
+const KEY='cfgcmp2',OLD='cfgcmp1';
+const BRAND={audi:'Audi / VW',mercedes:'Mercedes-Benz'};
+const blank=(brand='audi',title='')=>({id:uid(),brand,tag:'',veh:title,scans:[],docs:[],sel:{a:'',b:''},conf:'',
+  cp:{tests:{kabllo:{st:'',date:'',note:''},wireless:{st:'',date:'',note:''}},wlan:'',lic:'',cause:'I pakonfirmuar',hyp:'',adapt:[],dtc:[]},
+  inv:{},target:'Europe/ECE',mbDocs:[],tests:{eu:{para:'',pas:'',date:'',note:''},adr:{para:'',pas:'',date:'',note:''},route:{para:'',pas:'',date:'',note:''}}});
+const fix=c=>{const b=blank(c.brand||'audi');for(const k in b)if(c[k]===undefined)c[k]=b[k];return c};
+let G=null,S=null;
+try{G=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!G||!Array.isArray(G.cases)){G={cases:[],active:''};
+  let old=null;try{old=JSON.parse(localStorage.getItem(OLD))}catch(e){}
+  if(old&&Array.isArray(old.scans)&&old.scans.length){const c=fix({...old,id:uid(),brand:'audi'});G.cases.push(c);G.active=c.id}}
+G.cases.forEach(fix);
+function save(){try{localStorage.setItem(KEY,JSON.stringify(G))}catch(e){}}
+function useCase(id){S=G.cases.find(c=>c.id===id)||G.cases[0];G.active=S?S.id:''}
+function upsert(tag,c){c.tag=tag;const i=G.cases.findIndex(x=>x.tag===tag);if(i>=0){c.id=G.cases[i].id;G.cases[i]=c}else G.cases.push(c);return c}
+
+// ---------- parser ----------
+const ALIAS=[[/^(part\s*number|part\s*no\.?|numri i pjes[eë]s|teilenummer)$/i,'Part number'],[/^(software\s*number|sw\s*number|sw|software\s*part\s*number)$/i,'Software number'],
+ [/^(software\s*version|sw\s*version|version|versioni)$/i,'Software version'],[/^(hardware\s*number|hw\s*number|hw)$/i,'Hardware number'],[/^(hardware\s*version|hw\s*version)$/i,'Hardware version'],
+ [/^(system\s*name|component|komponenti|system\s*description)$/i,'System name'],[/^(software\s*train|train)$/i,'Software train'],[/^(long\s*coding|coding|kodimi)$/i,'Long coding'],[/^(serial\s*number|serial)$/i,'Serial number']];
+const canon=k=>{k=k.trim().replace(/\s+/g,' ');for(const [r,n] of ALIAS)if(r.test(k))return n;return k};
+const DTC=/^([PCBU][0-9A-F]{4}(?:[0-9A-F]{2})?)$/i;
+function splitCSV(line,sep){const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const c=line[i];
+  if(q){if(c==='"'){if(line[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}else if(c==='"')q=true;else if(c===sep){out.push(cur);cur=''}else cur+=c}
+  out.push(cur);return out.map(s=>s.trim())}
+function parseCSV(text,date){
+  const L=text.split(/\r?\n/).filter(l=>l.trim());if(!L.length)return null;
+  const sep=(L[0].split(';').length>=L[0].split(',').length)?';':',';
+  const h=splitCSV(L[0],sep).map(s=>s.toLowerCase());
+  const idx=n=>h.findIndex(x=>n.some(k=>x===k||x.startsWith(k)));
+  let im=idx(['module','moduli','address','adresa']),ich=idx(['channel','kanali','name','emri i kanalit','parameter']),iv=idx(['value','vlera']),id=idx(['date','data']),inm=idx(['module name','emri']);
+  let start=1;if(im<0&&ich<0){if(splitCSV(L[0],sep).length<3)return null;im=0;inm=-1;ich=1;iv=2;id=3;start=0;if(splitCSV(L[0],sep).length>=5){inm=1;ich=2;iv=3;id=4}}
+  if(inm===ich)inm=-1;
+  const rows=[];for(const l of L.slice(start)){const c=splitCSV(l,sep);const ch=canon(c[ich]||'');if(!ch)continue;
+    const dt=DTC.test(ch)?ch.toUpperCase():null;
+    rows.push({mod:(c[im]||'').toUpperCase(),name:inm>=0?(c[inm]||''):'',ch:dt?'DTC '+dt:ch,val:c[iv]??'',date:(id>=0&&c[id])||date||''})}
+  return {rows,unparsed:[]};
+}
+function parseText(text,date){
+  const rows=[],unparsed=[];let mod='',name='';
+  for(const raw of text.split(/\r?\n/)){
+    const t=raw.trim();if(!t)continue;
+    let m=t.match(/^(?:(?:control unit|steuerger[aä]t|address|adresa|moduli|module)\s*[:#]?\s*)?([0-9A-F]{2})\s*[-–—|]\s*([A-Za-zÀ-ž].*)$/i)||t.match(/^(?:control unit|address|adresa|moduli|module)\s*[:#]?\s*([0-9A-F]{2})\b\s*(.*)$/i)||(!/[:=\t;]/.test(t)&&t.match(/^([0-9A-F]{2})\s+([A-Za-zÀ-ž][A-Za-zÀ-ž /&().-]{2,})$/));
+    if(m){mod=m[1].toUpperCase();name=m[2].trim();continue}
+    m=t.match(/^([^:=\t;]{1,70}?)\s*(?::|=|\t|;)\s*(.*)$/);
+    if(m){const k=m[1].trim(),v=m[2].trim();
+      if(DTC.test(k)){rows.push({mod,name,ch:'DTC '+k.toUpperCase(),val:v,date:date||''});continue}
+      rows.push({mod,name,ch:canon(k),val:v,date:date||''});continue}
+    m=t.match(/^([PCBU][0-9A-F]{4}(?:[0-9A-F]{2})?)\b\s*[-–—]?\s*(.*)$/i);
+    if(m){rows.push({mod,name,ch:'DTC '+m[1].toUpperCase(),val:m[2].trim(),date:date||''});continue}
+    unparsed.push(t);
+  }
+  return {rows,unparsed};
+}
+function parse(text,date,isCSV){if(isCSV){const r=parseCSV(text,date);if(r)return r}return parseText(text,date)}
+
+// ---------- scans ----------
+function addScan(name,label,date,raw,src,isCSV){const p=parse(raw,date,isCSV);
+  const s={id:uid(),name:name||('Skanim '+(S.scans.length+1)),label,date,raw,src,rows:p.rows.map(r=>({...r,id:uid(),manual:false})),unparsed:p.unparsed};
+  S.scans.push(s);if(label==='para'&&!S.sel.a)S.sel.a=s.id;if(label==='pas'&&!S.sel.b)S.sel.b=s.id;save();return s}
+let fileName='',fileText='';
+$('nFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;fileText=await f.text();fileName=f.name;$('nRaw').value=fileText;if(!$('nName').value)$('nName').value=f.name.replace(/\.\w+$/,'')};
+$('bAdd').onclick=()=>{const raw=$('nRaw').value;if(!raw.trim()){$('addMsg').textContent='Ngjit tekst ose zgjidh skedar.';return}
+  const fromFile=fileName&&raw===fileText;
+  const s=addScan($('nName').value.trim(),$('nLabel').value,$('nDate').value,raw,fromFile?'skedar: '+fileName:'tekst i ngjitur',fromFile&&/\.csv$/i.test(fileName)||/^[^\n]*(moduli|module)[;,]/i.test(raw));
+  $('addMsg').textContent=`U ruajt: ${s.rows.length} rreshta të lexuar, ${s.unparsed.length} rreshta të palexuar.`;
+  $('nRaw').value='';$('nName').value='';$('nFile').value='';fileName='';renderScans();openScan(s.id)};
+const LBL={para:'Para',pas:'Pas',tjeter:'Tjetër'};
+function renderScans(){
+  $('scanList').innerHTML=S.scans.length?`<div class="scroll"><table><tr><th>Emri</th><th>Faza</th><th>Data</th><th>Burimi</th><th>Rreshta</th><th></th></tr>${S.scans.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td><span class="pill ${s.label==='pas'?'s-same':s.label==='para'?'s-one':'s-unc'}">${LBL[s.label]}</span></td><td>${esc(fmtD(s.date))||'<span class="mute">—</span>'}</td><td class="mute">${esc(s.src)}</td><td>${s.rows.length}</td><td class="row"><button class="x" data-open="${s.id}">Hap</button><button class="x" data-del="${s.id}">Fshi</button></td></tr>`).join('')}</table></div>`:'<p class="mute">Nuk ka skanime. Shto një skanim, ose ngarko rastin demo te “Të dhënat”.</p>';
+}
+$('scanList').onclick=e=>{const o=e.target.dataset.open,d=e.target.dataset.del;if(o)openScan(o);
+  if(d){if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Konfirmo';return}S.scans=S.scans.filter(s=>s.id!==d);if(S.sel.a===d)S.sel.a='';if(S.sel.b===d)S.sel.b='';save();renderScans();$('scanView').style.display='none'}};
+let openId='';
+function openScan(id){const s=S.scans.find(x=>x.id===id);if(!s)return;openId=id;$('scanView').style.display='block';
+  $('svTitle').textContent=s.name+' · '+LBL[s.label];$('svRaw').textContent=s.raw||'(pa tekst origjinal – rreshta manualë)';
+  $('svRows').innerHTML=`<tr><th>Moduli</th><th>Kanali</th><th>Vlera</th><th>Data</th><th></th></tr>`+s.rows.map(r=>`<tr><td>${esc(r.mod)} <span class="mute">${esc(r.name)}</span></td><td>${esc(r.ch)}${r.manual?' <span class="pill s-unc">manual</span>':''}</td><td class="v">${r.val===''?'<span class="mute">—</span>':esc(r.val)}</td><td class="mute">${esc(fmtD(r.date))}</td><td><button class="x" data-rdel="${r.id}">Fshi</button></td></tr>`).join('');
+  $('svUnparsed').innerHTML=s.unparsed.length?`<b>Rreshta të palexuar (${s.unparsed.length}):</b> ${s.unparsed.slice(0,30).map(esc).join(' · ')}`:'';
+  $('mDate').value=s.date||'';$('scanView').scrollIntoView({block:'start'})}
+$('svClose').onclick=()=>{$('scanView').style.display='none'};
+$('svRows').onclick=e=>{const id=e.target.dataset.rdel;if(!id)return;const s=S.scans.find(x=>x.id===openId);s.rows=s.rows.filter(r=>r.id!==id);save();openScan(openId);renderScans()};
+$('fMan').onsubmit=e=>{e.preventDefault();const s=S.scans.find(x=>x.id===openId);if(!s)return;
+  const ch=canon($('mCh').value),dt=DTC.test(ch)?'DTC '+ch.toUpperCase():ch;
+  s.rows.push({id:uid(),mod:$('mMod').value.trim().toUpperCase(),name:$('mName').value.trim(),ch:dt,val:$('mVal').value.trim(),date:$('mDate').value,manual:true});
+  save();['mCh','mVal'].forEach(i=>$(i).value='');openScan(openId);renderScans()};
+
+// ---------- compare ----------
+const key=r=>r.mod.toUpperCase()+'|'+r.ch.toLowerCase();
+const scan=id=>S.scans.find(s=>s.id===id);
+const srcOf=(s,r)=>s?`${s.name}${r&&r.manual?' (manual)':''}${(r&&r.date)||s.date?' · '+fmtD((r&&r.date)||s.date):''}`:'';
+function compare(){
+  const A=scan(S.sel.a),B=scan(S.sel.b),m=new Map();
+  (A?A.rows:[]).forEach(r=>{const k=key(r);if(!m.has(k))m.set(k,{mod:r.mod,name:r.name,ch:r.ch});m.get(k).a=r});
+  (B?B.rows:[]).forEach(r=>{const k=key(r);if(!m.has(k))m.set(k,{mod:r.mod,name:r.name,ch:r.ch});const o=m.get(k);o.b=r;if(!o.name)o.name=r.name});
+  return [...m.values()].map(o=>{let st;
+    if(!B)st='E pakonfirmuar';else if(!o.a)st='Vetëm pas';else if(!o.b)st='Vetëm para';else st=(o.a.val.trim()===o.b.val.trim())?'E njëjtë':'Ndryshuar';
+    return {...o,va:o.a?o.a.val:'',vb:o.b?o.b.val:'',st,src:[o.a?'Para: '+srcOf(A,o.a):'',o.b?'Pas: '+srcOf(B,o.b):''].filter(Boolean).join(' / ')}})
+   .sort((x,y)=>x.mod.localeCompare(y.mod)||x.ch.localeCompare(y.ch));
+}
+const STC={'E njëjtë':'s-same','Ndryshuar':'s-chg','E pakonfirmuar':'s-unc','Vetëm para':'s-one','Vetëm pas':'s-one'};
+function renderSel(){const opt=(v,none)=>`<option value="">${none}</option>`+S.scans.map(s=>`<option value="${s.id}"${s.id===v?' selected':''}>${esc(s.name)} (${LBL[s.label]})</option>`).join('');
+  $('selA').innerHTML=opt(S.sel.a,'— zgjidh —');$('selB').innerHTML=opt(S.sel.b,'— mungon (e pakonfirmuar) —')}
+$('selA').onchange=e=>{S.sel.a=e.target.value;save();renderCmp()};$('selB').onchange=e=>{S.sel.b=e.target.value;save();renderCmp()};
+['fMod','fTxt','fDiff'].forEach(i=>$(i).oninput=renderCmp);
+function renderCmp(){const C=compare(),mods=[...new Set(C.map(c=>c.mod))];const fm=$('fMod').value;
+  $('fMod').innerHTML='<option value="">Të gjitha</option>'+mods.map(m=>`<option${m===fm?' selected':''}>${esc(m)}</option>`).join('');
+  const q=$('fTxt').value.toLowerCase(),only=$('fDiff').checked;
+  const R=C.filter(c=>(!fm||c.mod===fm)&&(!q||(c.ch+' '+c.va+' '+c.vb).toLowerCase().includes(q))&&(!only||c.st!=='E njëjtë'));
+  const cnt={};C.forEach(c=>cnt[c.st]=(cnt[c.st]||0)+1);
+  $('krSum').innerHTML=Object.entries(cnt).map(([k,v])=>`<span class="pill ${STC[k]}">${esc(k)}: ${v}</span>`).join('')||'<span class="mute">Zgjidh të paktën skanimin Para.</span>';
+  $('krTab').innerHTML=`<tr><th>Moduli</th><th>Kanali</th><th>Vlera para</th><th>Vlera pas</th><th>Statusi</th><th>Burimi</th></tr>`+R.map(c=>`<tr><td><b>${esc(c.mod)||'—'}</b> <span class="mute">${esc(c.name)}</span></td><td>${esc(c.ch)}</td><td class="v">${c.va===''?'<span class="mute">—</span>':esc(c.va)}</td><td class="v">${c.st==='E pakonfirmuar'?'<span class="mute">E pakonfirmuar</span>':c.vb===''?'<span class="mute">—</span>':esc(c.vb)}</td><td><span class="pill ${STC[c.st]}">${esc(c.st)}</span></td><td class="mute">${esc(c.src)}</td></tr>`).join('');
+}
+
+// ---------- long coding ----------
+const hex=s=>(s||'').replace(/[^0-9a-f]/gi,'').toUpperCase();
+const bin=n=>n.toString(2).padStart(8,'0');
+const norm=s=>(s||'').replace(/\s+/g,'').toUpperCase();
+function modVal(s,mod,chs){if(!s)return '';const r=s.rows.find(r=>r.mod===mod&&chs.includes(r.ch));return r?r.val:''}
+function lcDiffs(){
+  const A=scan(S.sel.a),B=scan(S.sel.b);if(!A||!B)return {missing:true,list:[]};
+  const list=[];
+  for(const ra of A.rows.filter(r=>r.ch==='Long coding')){
+    const rb=B.rows.find(r=>r.mod===ra.mod&&r.ch==='Long coding');if(!rb)continue;
+    const ha=hex(ra.val),hb=hex(rb.val);if(!ha||!hb)continue;
+    const pn=modVal(B,ra.mod,['Software number','Part number'])||modVal(A,ra.mod,['Software number','Part number']);
+    const ver=modVal(B,ra.mod,['Software version'])||modVal(A,ra.mod,['Software version']);
+    const docs=S.docs.filter(d=>pn&&ver&&norm(d.pn)===norm(pn)&&norm(d.ver)===norm(ver));
+    const bytes=[];const n=Math.max(ha.length,hb.length)/2;
+    for(let i=0;i<n;i++){const a=parseInt(ha.substr(i*2,2)||'NaN',16),b=parseInt(hb.substr(i*2,2)||'NaN',16);
+      if(isNaN(a)||isNaN(b)){bytes.push({i,a,b,bits:[],len:true});continue}
+      if(a===b)continue;const bits=[];
+      for(let k=0;k<8;k++)if(((a^b)>>k)&1){const d=docs.find(d=>+d.byte===i&&+d.bit===k);bits.push({k,from:(a>>k)&1,to:(b>>k)&1,doc:d?d.desc:''})}
+      bytes.push({i,a,b,bits})}
+    list.push({mod:ra.mod,name:ra.name||rb.name,pn,ver,hasDocs:docs.length>0,bytes,same:ha===hb,lenA:ha.length/2,lenB:hb.length/2});
+  }
+  return {missing:false,list};
+}
+function renderLC(){const D=lcDiffs();
+  if(D.missing){$('lcOut').innerHTML='<p class="note">Duhen të dy skanimet (Para dhe Pas) te Krahasimi. Pa skanim Pas, Long Coding mbetet <b>e pakonfirmuar</b>.</p>';return}
+  if(!D.list.length){$('lcOut').innerHTML='<p class="mute">Asnjë modul nuk ka Long Coding në të dy skanimet.</p>';return}
+  $('lcOut').innerHTML=D.list.map(m=>`<h3>${esc(m.mod)} ${esc(m.name)}</h3><p class="mute" style="margin:0">PN: ${esc(m.pn)||'—'} · Version: ${esc(m.ver)||'—'} · ${m.hasDocs?'Dokumentacion: po':'Dokumentacion: mungon (pa interpretim)'}${m.lenA!==m.lenB?` · Gjatësi e ndryshme: ${m.lenA} / ${m.lenB} byte`:''}</p>`+
+    (m.same?'<p><span class="pill s-same">Long Coding identik</span></p>':`<div class="scroll"><table><tr><th>Byte</th><th>Para</th><th>Pas</th><th>Bit</th><th>Ndryshimi</th><th>Interpretimi</th></tr>${m.bytes.map(b=>b.len?`<tr><td>${b.i}</td><td colspan="5" class="mute">Byte mungon në njërin lexim</td></tr>`:b.bits.map((x,j)=>`<tr>${j?'<td></td><td></td><td></td>':`<td><b>${b.i}</b></td><td class="v">${b.a.toString(16).toUpperCase().padStart(2,'0')} <span class="mute">${bin(b.a)}</span></td><td class="v">${b.b.toString(16).toUpperCase().padStart(2,'0')} <span class="mute">${bin(b.b)}</span></td>`}<td>${x.k}</td><td class="v">${x.from} → ${x.to}</td><td>${x.doc?esc(x.doc):'<span class="mute">—</span>'}</td></tr>`).join('')).join('')}</table></div>`)).join('');
+}
+
+// ---------- carplay ----------
+const TESTS=[['kabllo','Prova me kabllo'],['wireless','Prova wireless']];
+function renderCP(){const c=S.cp;
+  $('cpTests').innerHTML=TESTS.map(([k,l])=>`<div class="card" style="margin:0"><b>${l}</b><label style="margin-top:6px">Rezultati</label><select data-t="${k}" data-f="st">${['','Punon','Nuk punon','Pa testuar'].map(o=>`<option${c.tests[k].st===o?' selected':''}>${o}</option>`).join('')}</select><label style="margin-top:6px">Data</label><input type="date" data-t="${k}" data-f="date" value="${esc(c.tests[k].date)}"><label style="margin-top:6px">Shënim</label><input data-t="${k}" data-f="note" value="${esc(c.tests[k].note)}"></div>`).join('');
+  $('cpWlan').value=c.wlan;$('cpLic').value=c.lic;$('cpCause').value=c.cause;$('cpHyp').value=c.hyp;
+  $('adTab').innerHTML=c.adapt.length?`<tr><th>Moduli</th><th>Adaptation</th><th>Vlera e lexuar</th><th>Burimi</th><th></th></tr>`+c.adapt.map(a=>`<tr><td>${esc(a.mod)||'—'}</td><td>${esc(a.name)}</td><td class="v">${esc(a.val)||'<span class="mute">—</span>'}</td><td class="mute">${esc(a.src)}</td><td><button class="x" data-adel="${a.id}">Fshi</button></td></tr>`).join(''):'<tr><td class="mute">Ende pa adaptations të regjistruara.</td></tr>';
+  $('dtcTab').innerHTML=c.dtc.length?`<tr><th>Kodi</th><th>Moduli</th><th>Përshkrimi</th><th>Statusi</th><th></th></tr>`+c.dtc.map(d=>`<tr><td class="v"><b>${esc(d.code)}</b></td><td>${esc(d.mod)||'<span class="mute">—</span>'}</td><td>${esc(d.desc)||'<span class="mute">—</span>'}</td><td>${esc(d.st)||'<span class="mute">—</span>'}</td><td><button class="x" data-ddel="${d.id}">Fshi</button></td></tr>`).join(''):'<tr><td class="mute">Ende pa DTC.</td></tr>';
+}
+$('cpTests').oninput=e=>{const t=e.target.dataset.t,f=e.target.dataset.f;if(t){S.cp.tests[t][f]=e.target.value;save()}};
+[['cpWlan','wlan'],['cpLic','lic'],['cpCause','cause'],['cpHyp','hyp']].forEach(([i,k])=>$(i).oninput=e=>{S.cp[k]=e.target.value;save()});
+$('fAd').onsubmit=e=>{e.preventDefault();S.cp.adapt.push({id:uid(),mod:$('adMod').value.trim().toUpperCase(),name:$('adName').value.trim(),val:$('adVal').value.trim(),src:$('adSrc').value.trim()});save();['adName','adVal'].forEach(i=>$(i).value='');renderCP()};
+$('fDtc').onsubmit=e=>{e.preventDefault();S.cp.dtc.push({id:uid(),code:$('dCode').value.trim().toUpperCase(),mod:$('dMod').value.trim(),desc:$('dDesc').value.trim(),st:$('dSt').value.trim()});save();['dCode','dMod','dDesc','dSt'].forEach(i=>$(i).value='');renderCP()};
+$('adTab').onclick=e=>{const id=e.target.dataset.adel;if(id){S.cp.adapt=S.cp.adapt.filter(a=>a.id!==id);save();renderCP()}};
+$('dtcTab').onclick=e=>{const id=e.target.dataset.ddel;if(id){S.cp.dtc=S.cp.dtc.filter(a=>a.id!==id);save();renderCP()}};
+
+// ---------- docs ----------
+$('bDoc').onclick=()=>{let n=0,bad=0;for(const l of $('docIn').value.split(/\r?\n/)){if(!l.trim())continue;const c=l.split(/[;\t]/).map(s=>s.trim());
+  if(c.length<5||isNaN(+c[2])||isNaN(+c[3])||+c[3]<0||+c[3]>7){bad++;continue}S.docs.push({id:uid(),pn:c[0],ver:c[1],byte:+c[2],bit:+c[3],desc:c.slice(4).join('; ')});n++}
+  save();$('docIn').value='';$('docMsg').textContent=`U shtuan ${n} rreshta${bad?`, ${bad} të pavlefshëm`:''}.`;renderDocs()};
+function renderDocs(){$('docTab').innerHTML=S.docs.length?`<tr><th>Part number</th><th>Version</th><th>Byte</th><th>Bit</th><th>Përshkrimi</th><th></th></tr>`+S.docs.map(d=>`<tr><td class="v">${esc(d.pn)}</td><td class="v">${esc(d.ver)}</td><td>${d.byte}</td><td>${d.bit}</td><td>${esc(d.desc)}</td><td><button class="x" data-docdel="${d.id}">Fshi</button></td></tr>`).join(''):'<tr><td class="mute">Pa dokumentacion. Pa të, bit-et shfaqen pa interpretim.</td></tr>'}
+$('docTab').onclick=e=>{const id=e.target.dataset.docdel;if(id){S.docs=S.docs.filter(d=>d.id!==id);save();renderDocs()}};
+
+// ---------- report ----------
+function proposals(C,LC){const P=[],A=scan(S.sel.a),B=scan(S.sel.b);
+  if(!A)P.push('Zgjidh ose ngarko skanimin “Para” për ta nisur krahasimin.');
+  if(A&&!B){const mods=[...new Set(C.map(c=>c.mod).filter(Boolean))];P.push(`Bëj një lexim të ri të moduleve ${mods.join(', ')} pas ndryshimeve dhe ngarkoje si skanim “Pas”. Deri atëherë vlerat mbeten të pakonfirmuara.`);}
+  P.push(S.brand==='mercedes'?'Merr një raport XENTRY nga servisi para dhe pas çdo ndryshimi, dhe ngarkoje këtu si skanim.':'Ruaj një backup të plotë me OBDeleven para dhe pas çdo ndryshimi, dhe ngarkoje këtu si skanim.');
+  C.filter(c=>c.st==='Vetëm para'||c.st==='Vetëm pas').slice(0,5).forEach(c=>P.push(`Kontrollo pse ${c.mod} “${c.ch}” shfaqet vetëm në një lexim.`));
+  LC.list.filter(m=>!m.same&&!m.hasDocs).forEach(m=>P.push(`Shto dokumentacion për ${m.mod} (PN ${m.pn||'?'}, version ${m.ver||'?'}) që të interpretohen bit-et e ndryshuar.`));
+  S.cp.dtc.forEach(d=>{if(!d.mod||!d.desc)P.push(`Plotëso modulin dhe përshkrimin e saktë të ${d.code} nga skanimi.`)});
+  if(S.cp.dtc.length)P.push('Fshi DTC-të dhe rilexoji pas një cikli ndezjeje, për të parë cilat kthehen.');
+  if(S.brand==='audi'){if(!S.cp.wlan)P.push('Regjistro statusin WLAN nga leximi i modulit.');
+  if(!S.cp.adapt.length)P.push('Regjistro adaptations përkatëse për Wireless CarPlay ashtu si i lexon në OBDeleven.');
+  if(!S.cp.lic)P.push('Konfirmo statusin e licencës përkatëse me servisin e autorizuar ose me të dhënat e veturës.');
+  if(S.cp.cause!=='I konfirmuar')P.push('Shkaku i Wireless CarPlay mbetet i pakonfirmuar derisa provat dhe leximet më sipër të plotësohen.');}
+  if(S.brand==='mercedes'){const C2=checks();P.push('Hapi i radhës: '+C2.next.t+' – '+C2.next.d);}
+  return P}
+function reportModel(){const C=compare(),LC=lcDiffs(),A=scan(S.sel.a),B=scan(S.sel.b);
+  return {C,LC,A,B,read:C.filter(c=>c.va!==''||c.vb!==''),chg:C.filter(c=>c.st==='Ndryshuar'),unc:C.filter(c=>c.st==='E pakonfirmuar'),P:proposals(C,LC)}}
+const tbl=(rows,head)=>`<div class="scroll"><table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.join('')}</table></div>`;
+function renderRep(){const M=reportModel(),c=S.cp;
+  $('conf').value=S.conf;
+  $('rep').innerHTML=`<h1 style="font-size:22px">${esc(S.veh)||'Automjeti'}</h1><p class="mute">${BRAND[S.brand]} · Raport i ${fmtD(today())} · Para: ${esc(M.A?M.A.name:'—')} · Pas: ${esc(M.B?M.B.name:'mungon')}</p>
+  ${S.conf?`<h3>Gjendja e konfirmuar</h3><p style="white-space:pre-wrap">${esc(S.conf)}</p>`:''}
+  ${S.brand==='mercedes'?mbReportHTML():''}
+  <h3>Ndryshime të konfirmuara</h3>${M.chg.length?tbl(M.chg.map(r=>`<tr><td>${esc(r.mod)}</td><td>${esc(r.ch)}</td><td class="v">${esc(r.va)}</td><td class="v">${esc(r.vb)}</td></tr>`),['Moduli','Kanali','Para','Pas']):`<p class="mute">${M.B?'Asnjë ndryshim midis dy leximeve.':'Asnjë – mungon skanimi “Pas”, prandaj asnjë ndryshim nuk është i konfirmuar.'}</p>`}
+  <h3>Vlerat e lexuara</h3>${M.read.length?tbl(M.read.map(r=>`<tr><td>${esc(r.mod)} <span class="mute">${esc(r.name)}</span></td><td>${esc(r.ch)}</td><td class="v">${esc(r.va)||'—'}</td><td class="v">${M.B?(esc(r.vb)||'—'):'<span class="mute">E pakonfirmuar</span>'}</td><td><span class="pill ${STC[r.st]}">${esc(r.st)}</span></td><td class="mute">${esc(r.src)}</td></tr>`),['Moduli','Kanali','Para','Pas','Statusi','Burimi']):'<p class="mute">Pa vlera.</p>'}
+  ${M.LC.list.filter(m=>!m.same).length?`<h3>Long Coding</h3>`+M.LC.list.filter(m=>!m.same).map(m=>`<p><b>${esc(m.mod)}</b>: ${m.bytes.map(b=>b.len?`byte ${b.i} mungon`:`byte ${b.i} bit ${b.bits.map(x=>x.k+(x.doc?' ('+esc(x.doc)+')':'')).join(', ')}`).join('; ')}</p>`).join(''):''}
+  ${S.brand==='audi'?`<h3>Wireless CarPlay</h3>${tbl([...TESTS.map(([k,l])=>`<tr><td>${l}</td><td>${esc(c.tests[k].st)||'<span class="mute">—</span>'}</td><td class="mute">${esc(fmtD(c.tests[k].date))} ${esc(c.tests[k].note)}</td></tr>`),
+    `<tr><td>Statusi WLAN</td><td>${esc(c.wlan)||'<span class="mute">—</span>'}</td><td></td></tr>`,`<tr><td>Statusi i licencës</td><td>${esc(c.lic)||'<span class="mute">—</span>'}</td><td></td></tr>`,
+    ...c.adapt.map(a=>`<tr><td>Adaptation ${esc(a.mod)} ${esc(a.name)}</td><td class="v">${esc(a.val)||'—'}</td><td class="mute">${esc(a.src)}</td></tr>`),
+    `<tr><td>Shkaku</td><td>${esc(c.cause)}</td><td class="mute">${esc(c.hyp)}</td></tr>`],['Fusha','Vlera','Shënim'])}
+  <h3>DTC</h3>${c.dtc.length?tbl(c.dtc.map(d=>`<tr><td class="v">${esc(d.code)}</td><td>${esc(d.mod)||'—'}</td><td>${esc(d.desc)||'—'}</td><td>${esc(d.st)||'—'}</td></tr>`),['Kodi','Moduli','Përshkrimi','Statusi']):'<p class="mute">Pa DTC.</p>'}`:''}
+  <h3>Propozime për verifikim</h3><ul>${M.P.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`;
+}
+$('conf').oninput=e=>{S.conf=e.target.value;save()};
+function csv(){const M=reportModel(),c=S.cp,q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const L=[['Seksioni','Moduli','Kanali','Vlera para','Vlera pas','Statusi','Burimi']];
+  M.C.forEach(r=>L.push(['Krahasimi',r.mod,r.ch,r.va,M.B?r.vb:'',r.st,r.src]));
+  M.LC.list.forEach(m=>m.bytes.forEach(b=>b.len?L.push(['Long Coding',m.mod,`Byte ${b.i}`,'','','Mungon në njërin lexim','']):b.bits.forEach(x=>L.push(['Long Coding',m.mod,`Byte ${b.i} bit ${x.k}`,x.from,x.to,x.doc||'Pa interpretim',`PN ${m.pn} / ${m.ver}`]))));
+  if(S.brand==='mercedes'){const K=checks();INV.forEach(([k,l])=>{const f=S.inv[k]||{};L.push(['Çka ka vetura','',l,f.val||'E panjohur','','',f.src||''])});
+    K.rows.forEach(r=>L.push(['Çka duhet ndryshuar','',r.k,r.cur,r.todo,r.st,r.src+' | Pse: '+r.why+' | Verifikimi: '+r.ver]));
+    TST.forEach(([k,l])=>L.push(['Prova','',l,S.tests[k].para,S.tests[k].pas,'',[fmtD(S.tests[k].date),S.tests[k].note].filter(Boolean).join(' ')]));
+    L.push(['Hapi i radhës','',K.next.t,K.next.d,'','',''])}
+  if(S.brand==='audi'){TESTS.forEach(([k,l])=>L.push(['CarPlay','',l,c.tests[k].st,'','',[fmtD(c.tests[k].date),c.tests[k].note].filter(Boolean).join(' ')]));
+  L.push(['CarPlay','','Statusi WLAN',c.wlan,'','','']);L.push(['CarPlay','','Statusi i licencës',c.lic,'','','']);
+  c.adapt.forEach(a=>L.push(['CarPlay adaptation',a.mod,a.name,a.val,'','',a.src]));L.push(['CarPlay','','Shkaku',c.cause,'','',c.hyp]);
+  c.dtc.forEach(d=>L.push(['DTC',d.mod,d.code,d.desc,'',d.st,'']))}
+  M.P.forEach(p=>L.push(['Propozim për verifikim','',p,'','','','']));
+  return '﻿'+L.map(r=>r.map(q).join(';')).join('\r\n')}
+function summaryText(){renderRep();return $('rep').innerText}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+const fname=()=>(S.veh||'konfigurimi').replace(/[^\w-]+/g,'-')+'-'+today();
+$('bCsv').onclick=()=>download(fname()+'.csv',csv(),'text/csv');
+$('bTxt').onclick=()=>download(fname()+'.txt',summaryText(),'text/plain');
+$('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(summaryText());$('bCopy').textContent='U kopjua'}catch(e){$('bCopy').textContent='Nuk u kopjua'}setTimeout(()=>$('bCopy').textContent='Kopjo',1600)};
+$('bPrint').onclick=()=>{try{window.print()}catch(e){}};
+
+// ---------- MERCEDES ----------
+const INV=[
+ ['vin','VIN (opsional)','Dokumentet e veturës, targeta te xhami, raporti XENTRY; ose “Lexo VIN” te Auto Diagnostika (ELM327).'],
+ ['chassis','Shasia (H247 / X156)','Nxirret nga VIN-i (pozicionet 4–6: 247 = H247, 156 = X156) ose nga raporti XENTRY.'],
+ ['system','Sistemi i multimedias','Ekrani i veturës (informacioni i sistemit) ose raporti XENTRY i njësisë së multimedias.'],
+ ['pn','Numri i pjesës së njësisë','Raporti XENTRY i njësisë së multimedias (numri A…).'],
+ ['hw','Versioni HW','Raporti XENTRY i njësisë së multimedias.'],
+ ['sw','Versioni SW','Raporti XENTRY ose ekrani i informacionit të softuerit.'],
+ ['region','Rajoni','Raporti XENTRY (varianti i rajonit/shtetit) ose konfirmim nga servisi.'],
+ ['mapver','Versioni i hartave','Ekrani i navigimit (informacioni i hartës) ose raporti.'],
+ ['navact','Statusi i aktivizimit të navigimit','Ekrani i navigimit ose raporti i servisit.'],
+ ['dtc','Gabimet përkatëse','Raporti XENTRY – gabimet e njësisë së multimedias dhe të navigimit.']];
+const INV_ALIAS={vin:/^(vin|fin|vehicle identification( number)?|numri i shasis[eë])$/i,chassis:/^(chassis|shasia|baureihe|model series|series|model)$/i,
+ system:/^(system name|head unit|multimedia( system)?|sistemi( i multimedias)?|control unit)$/i,pn:/^(part number|mb number|teilenummer)$/i,
+ hw:/^(hardware version|hardware number|hw version)$/i,sw:/^(software version|software number|sw version)$/i,
+ region:/^(region|rajoni|country variant|l[aä]ndervariante|market|vehicle region)$/i,mapver:/^(map version|kartenversion|map database|navigation database|versioni i hartave|map)$/i,
+ navact:/^(navigation activation|navi activation|activation status|aktivizimi i navigimit|navigation status)$/i};
+const iv=k=>(S.inv[k]&&S.inv[k].val||'').trim();
+function variant(){
+  let ch=iv('chassis'),src=S.inv.chassis&&S.inv.chassis.src||'';
+  const vin=iv('vin').toUpperCase();
+  if(!ch&&vin.length>=6){const m=vin.slice(3,6);if(m==='247'){ch='H247';src='nga VIN-i (pozicionet 4–6)'}if(m==='156'){ch='X156';src='nga VIN-i (pozicionet 4–6)'}}
+  const c=/247/.test(ch)?'H247':/156/.test(ch)?'X156':'';const sys=iv('system');
+  const sysT=/mbux|ntg ?6/i.test(sys)?'MBUX (NTG6)':/audio ?20|comand|ntg ?5/i.test(sys)?'Audio 20 / COMAND (NTG5.x)':'';
+  let profile='',warn=[];
+  if(c==='H247'){profile='GLA H247 · MBUX (NTG6)';if(sysT&&sysT!=='MBUX (NTG6)')warn.push('Sistemi i shënuar nuk përputhet me H247 – kontrollo të dhënat.')}
+  else if(c==='X156'){profile='GLA X156 · Audio 20 / COMAND (NTG5.x)';if(sysT==='MBUX (NTG6)')warn.push('Sistemi i shënuar nuk përputhet me X156 – kontrollo të dhënat.')}
+  if(profile&&!sysT)warn.push('Sistemi i multimedias nuk është konfirmuar nga ekrani ose raporti.');
+  return {c,src,sysT,profile,warn}}
+function renderInv(){
+  $('invScan').innerHTML='<option value="">— zgjidh skanimin —</option>'+S.scans.map(s=>`<option value="${s.id}">${esc(s.name)} (${LBL[s.label]})</option>`).join('');
+  const v=variant();
+  $('variant').innerHTML=v.profile?`<p style="margin:0"><b>${esc(v.profile)}</b></p><p class="mute" style="margin:4px 0 0">Shasia: ${esc(v.c)} · burimi: ${esc(v.src)||'—'}${v.sysT?' · sistemi: '+esc(v.sysT):''}</p>${v.warn.map(w=>`<p class="note" style="margin-top:8px">${esc(w)}</p>`).join('')}`
+    :`<p class="note" style="margin:0"><b>Varianti i panjohur.</b> Për GLA të vitit 2020 mund të jetë X156 (Audio 20 / COMAND) ose H247 (MBUX). Duhet VIN-i ose shasia nga raporti, dhe sistemi i multimedias nga ekrani.</p>`;
+  $('invTab').innerHTML='<tr><th>Fusha</th><th>Vlera</th><th>Burimi</th><th>Statusi</th><th>Ku ta gjesh</th></tr>'+INV.map(([k,l,h])=>{const f=S.inv[k]||{};const known=!!(f.val||'').trim();
+    return `<tr><td><b>${l}</b></td><td><input data-ik="${k}" data-if="val" value="${esc(f.val)}" placeholder="E panjohur"></td><td><input data-ik="${k}" data-if="src" value="${esc(f.src)}" placeholder="p.sh. ekrani / raporti"></td><td>${known?'<span class="pill s-same">E njohur</span>':'<span class="pill s-unc">E panjohur</span>'}</td><td class="mute">${known?'':esc(h)}</td></tr>`}).join('');
+}
+$('invTab').onchange=e=>{const k=e.target.dataset.ik,f=e.target.dataset.if;if(!k)return;S.inv[k]=S.inv[k]||{val:'',src:''};S.inv[k][f]=e.target.value.trim();
+  if(f==='val'&&S.inv[k].val&&!S.inv[k].src)S.inv[k].src='manual – ekrani i veturës';save();renderInv()};
+function fillFrom(scanId){const s=scan(scanId);if(!s)return 0;let n=0;
+  for(const [k,re] of Object.entries(INV_ALIAS)){if(iv(k))continue;const r=s.rows.find(r=>re.test(r.ch)&&r.val.trim());if(r){S.inv[k]={val:r.val.trim(),src:`${s.name}${r.mod?' · modul '+r.mod:''}`};n++}}
+  if(!iv('dtc')){const d=s.rows.filter(r=>r.ch.startsWith('DTC '));if(d.length){S.inv.dtc={val:d.map(r=>r.ch.slice(4)+(r.val?' – '+r.val:'')).join('; '),src:s.name};n++}}
+  save();return n}
+$('bFill').onclick=()=>{const id=$('invScan').value;if(!id){$('fillMsg').textContent='Zgjidh një skanim.';return}const n=fillFrom(id);$('fillMsg').textContent=`U plotësuan ${n} fusha. Fushat që kishin vlerë nuk u prekën.`;renderInv()};
+
+const TST=[['eu','Njësia e njeh paketën EU'],['adr','Navigimi gjen një adresë në Prishtinë'],['route','Navigimi llogarit itinerarin deri në Prishtinë']];
+const isEU=s=>/\b(eu|europe|europa|ece|evrop)/i.test(s);
+function mbDoc(){const pn=norm(iv('pn')),sw=norm(iv('sw'));if(!pn||!sw)return null;return S.mbDocs.find(d=>norm(d.pn)===pn&&norm(d.sw)===sw)||null}
+function checks(){
+  const pn=iv('pn'),sw=iv('sw'),reg=iv('region'),map=iv('mapver'),act=iv('navact'),doc=mbDoc(),v=variant(),T=S.tests,src=k=>S.inv[k]&&S.inv[k].src||'—';
+  const unk='E panjohur';const rows=[];
+  // 1 maps
+  let r={k:'Paketa e hartave '+S.target,cur:map||unk,src:map?src('mapver'):'—',ver:'Prova 1: njësia e njeh paketën EU (versioni Europe/ECE shfaqet në ekran ose në raport).'};
+  if(!pn||!sw){r.todo='Merr numrin e pjesës dhe versionin SW të njësisë.';r.why='Pa to nuk mund të verifikohet përputhshmëria e paketës.';r.st='Përputhshmëria e pakonfirmuar'}
+  else if(!doc){r.todo='Kërko te servisi ose në dokumentacionin zyrtar konfirmimin e paketës '+S.target+' për këtë PN + SW.';r.why='Nuk ka dokument për këtë numër pjese dhe version softueri.';r.st='Përputhshmëria e pakonfirmuar'}
+  else if(doc.fw==='aktual'){r.todo='Instalo paketën zyrtare të hartave '+(doc.pkg||S.target)+' me firmware-in aktual.';r.why='Dokumentacioni e lejon instalimin me firmware-in aktual për PN '+doc.pn+' / SW '+doc.sw+'.';r.st='E lejuar';r.src=doc.src}
+  else if(doc.fw==='kerkon'){r.todo='Përditësim firmware-i në servis sipas dokumentacionit, pastaj instalim i paketës '+(doc.pkg||S.target)+'.';r.why='Dokumentacioni kërkon firmware tjetër për këtë PN + SW.';r.st='Kërkon firmware';r.src=doc.src}
+  else{r.todo='Diskuto alternativat me servisin.';r.why='Sipas dokumentacionit paketa nuk mbështetet për këtë njësi.';r.st='Nuk mbështetet';r.src=doc.src}
+  if(T.eu.pas==='Po'){r.st='Konfirmuar me provë';r.todo='Asgjë – paketa u njoh.'}
+  rows.push(r);
+  // 2 region
+  r={k:'Rajoni i multimedias',cur:reg||unk,src:reg?src('region'):'—',ver:'Raporti XENTRY pas servisit tregon rajonin '+S.target+'.'};
+  if(!reg){r.todo='Merr rajonin nga raporti XENTRY ose nga servisi.';r.why='Rajoni përcakton cilën paketë hartash pranon njësia.';r.st='E panjohur'}
+  else if(isEU(reg)){r.todo='Asgjë.';r.why='Rajoni përputhet me rajonin e synuar.';r.st='Në rregull'}
+  else if(T.eu.pas==='Po'&&T.route.pas==='Po'){r.todo='Nuk kërkohet për navigimin: provat kaluan me këtë rajon.';r.why=`Rajoni i lexuar mbetet ${reg}; rilexoje nëse servisi e ndryshon.`;r.st='Në rregull (provat kaluan)'}
+  else{r.todo='Kontroll i konvertimit të rajonit në servis të autorizuar.';r.why=`Rajoni aktual (${reg}) ndryshon nga ${S.target}; njësia mund të mos pranojë paketën e një rajoni tjetër.`;r.st='Për servis'}
+  rows.push(r);
+  // 3 activation
+  r={k:'Aktivizimi i navigimit',cur:act||unk,src:act?src('navact'):'—',ver:'Provat 2 dhe 3: kërkimi i adresës dhe llogaritja e itinerarit punojnë.'};
+  const actOk=/^(aktiv|active|activated|po|yes|i aktivizuar)/i.test(act),actNo=/(jo|joaktiv|inactive|not|pa aktivizim)/i.test(act);
+  if(!act){r.todo='Verifiko statusin e aktivizimit në ekran ose te servisi.';r.why='Pa aktivizim të vlefshëm harta nuk përdoret për navigim.';r.st='E panjohur'}
+  else if(T.adr.pas==='Po'&&T.route.pas==='Po'){r.todo='Asgjë.';r.why='Kërkimi i adresës dhe itinerari punojnë.';r.st='Konfirmuar me provë'}
+  else if(actOk&&!actNo){r.todo='Asgjë.';r.why='Navigimi raportohet i aktivizuar.';r.st='Në rregull'}
+  else{r.todo='Kërko aktivizimin zyrtar të navigimit për '+S.target+' te servisi.';r.why='Statusi i raportuar nuk është aktiv.';r.st='Për servis'}
+  rows.push(r);
+  // 4 Kosovo
+  const k2=T.adr.pas||T.adr.para,k3=T.route.pas||T.route.para;
+  r={k:'Mbulimi i Kosovës',cur:[map?'Harta: '+map:'Harta: '+unk,k2?'Adresa: '+k2:'',k3?'Itinerari: '+k3:''].filter(Boolean).join(' · '),src:(k2||k3)?'Provat në veturë':'—',ver:'Prova 2: adresë në Prishtinë · Prova 3: itinerari deri në Prishtinë.'};
+  if(T.adr.pas==='Po'&&T.route.pas==='Po'){r.todo='Asgjë – mbulimi u konfirmua.';r.why='Të dyja provat kaluan pas ndryshimit.';r.st='Konfirmuar me provë'}
+  else{r.todo='Pas instalimit të hartave, kërko një adresë në Prishtinë dhe llogarit itinerarin.';r.why='Mbulimi i Kosovës konfirmohet vetëm me provë në veturë.';r.st='E pakonfirmuar'}
+  rows.push(r);
+  // next step
+  const missing=INV.filter(([k])=>['chassis','system','pn','sw','region'].includes(k)&&!iv(k)&&!(k==='chassis'&&v.c)).map(([,l])=>l);
+  let next;
+  if(missing.length)next={t:'Kërkesë për të dhënat që mungojnë',d:'Mungojnë: '+missing.join(', ')+'. Merri nga raporti XENTRY i servisit ose nga ekrani i veturës dhe importoji te Skanimet.'};
+  else if(doc&&doc.fw==='aktual'&&T.eu.pas!=='Po')next={t:'Instalim i hartave EU',d:'Dokumentacioni ('+doc.src+') e lejon paketën '+(doc.pkg||S.target)+' me firmware-in aktual.'};
+  else if(doc&&doc.fw==='kerkon'&&T.eu.pas!=='Po')next={t:'Përditësim firmware-i në servis',d:'Sipas dokumentacionit ('+doc.src+'), pastaj instalim i hartave EU.'};
+  else if(!isEU(iv('region'))&&T.eu.pas!=='Po')next={t:'Kontroll i konvertimit të rajonit në servis',d:'Rajoni aktual: '+iv('region')+'. Jepi servisit raportin.'};
+  else if(!doc&&T.eu.pas!=='Po')next={t:'Përputhshmëria e pakonfirmuar',d:'Kërko konfirmimin e paketës '+S.target+' për PN '+iv('pn')+' / SW '+iv('sw')+' te servisi.'};
+  else if(!(actOk&&!actNo)&&T.route.pas!=='Po')next={t:'Verifikim i aktivizimit të navigimit',d:'Statusi aktual: '+(iv('navact')||'E panjohur')+'.'};
+  else if(!(T.eu.pas==='Po'&&T.adr.pas==='Po'&&T.route.pas==='Po'))next={t:'Kryej provat në veturë',d:'Regjistro rezultatet te Provat (kolona “Pas”).'};
+  else next={t:'Përfundoi',d:'Të tri provat kaluan. Ruaj raportin.'};
+  return {rows,next,doc,v}}
+const STK={'Konfirmuar me provë':'s-same','Në rregull':'s-same','Në rregull (provat kaluan)':'s-same','E lejuar':'s-same','Kërkon firmware':'s-unc','Për servis':'s-chg','Nuk mbështetet':'s-chg'};
+function renderChg(){$('target').value=S.target;const C=checks();
+  $('nextStep').innerHTML=`<div class="note"><b>Hapi i radhës: ${esc(C.next.t)}</b><br>${esc(C.next.d)}</div>`;
+  $('chkTab').innerHTML='<tr><th>Çështja</th><th>Gjendja aktuale</th><th>Çka duhet bërë</th><th>Pse</th><th>Burimi</th><th>Si verifikohet</th></tr>'+C.rows.map(r=>`<tr><td><b>${esc(r.k)}</b><br><span class="pill ${STK[r.st]||'s-unc'}">${esc(r.st)}</span></td><td>${esc(r.cur)}</td><td>${esc(r.todo)}</td><td class="mute">${esc(r.why)}</td><td class="mute">${esc(r.src)}</td><td class="mute">${esc(r.ver)}</td></tr>`).join('')}
+$('target').oninput=e=>{S.target=e.target.value;save()};$('target').onchange=renderChg;
+function renderTst(){const opt=v=>['','Po','Jo','Pa testuar'].map(o=>`<option${o===v?' selected':''}>${o}</option>`).join('');
+  $('tstTab').innerHTML='<tr><th>Prova</th><th>Para</th><th>Pas</th><th>Data</th><th>Shënim</th></tr>'+TST.map(([k,l],i)=>{const t=S.tests[k];
+    return `<tr><td><b>${i+1}. ${l}</b></td><td><select data-tk="${k}" data-tf="para">${opt(t.para)}</select></td><td><select data-tk="${k}" data-tf="pas">${opt(t.pas)}</select></td><td><input type="date" data-tk="${k}" data-tf="date" value="${esc(t.date)}"></td><td><input data-tk="${k}" data-tf="note" value="${esc(t.note)}" placeholder="p.sh. adresa e provuar"></td></tr>`}).join('')}
+$('tstTab').onchange=e=>{const k=e.target.dataset.tk;if(k){S.tests[k][e.target.dataset.tf]=e.target.value;save()}};
+$('fMbDoc').onsubmit=e=>{e.preventDefault();S.mbDocs.push({id:uid(),pn:$('mdPn').value.trim(),sw:$('mdSw').value.trim(),pkg:$('mdPkg').value.trim(),fw:$('mdFw').value,src:$('mdSrc').value.trim()});save();['mdPn','mdSw','mdSrc'].forEach(i=>$(i).value='');renderMbDocs()};
+const FW={aktual:'Lejohet me firmware-in aktual',kerkon:'Kërkon firmware tjetër',jo:'Nuk mbështetet'};
+function renderMbDocs(){$('mbDocTab').innerHTML=S.mbDocs.length?'<tr><th>PN</th><th>SW</th><th>Paketa</th><th>Sipas dokumentit</th><th>Burimi</th><th></th></tr>'+S.mbDocs.map(d=>`<tr><td class="v">${esc(d.pn)}</td><td class="v">${esc(d.sw)}</td><td>${esc(d.pkg)}</td><td>${FW[d.fw]}</td><td class="mute">${esc(d.src)}</td><td><button class="x" data-mdel="${d.id}">Fshi</button></td></tr>`).join(''):'<tr><td class="mute">Pa dokumentacion përputhshmërie.</td></tr>'}
+$('mbDocTab').onclick=e=>{const id=e.target.dataset.mdel;if(id){S.mbDocs=S.mbDocs.filter(d=>d.id!==id);save();renderMbDocs()}};
+function mbReportHTML(){const C=checks(),T=S.tests;
+  return `<p><b>Rajoni i synuar:</b> ${esc(S.target)} · <b>Varianti:</b> ${esc(C.v.profile||'I panjohur')}</p>
+  <div class="note"><b>Hapi i radhës: ${esc(C.next.t)}</b><br>${esc(C.next.d)}</div>
+  <h3>Çka ka vetura</h3>${tbl(INV.map(([k,l])=>{const f=S.inv[k]||{};return `<tr><td>${l}</td><td class="v">${esc(f.val)||'<span class="mute">E panjohur</span>'}</td><td class="mute">${esc(f.src)||'—'}</td></tr>`}),['Fusha','Vlera','Burimi'])}
+  <h3>Çka duhet ndryshuar</h3>${tbl(C.rows.map(r=>`<tr><td><b>${esc(r.k)}</b><br>${esc(r.st)}</td><td>${esc(r.cur)}</td><td>${esc(r.todo)}</td><td>${esc(r.why)}</td><td>${esc(r.src)}</td><td>${esc(r.ver)}</td></tr>`),['Çështja','Gjendja aktuale','Çka duhet bërë','Pse','Burimi','Si verifikohet'])}
+  <h3>Provat</h3>${tbl(TST.map(([k,l])=>`<tr><td>${l}</td><td>${esc(T[k].para)||'—'}</td><td>${esc(T[k].pas)||'—'}</td><td class="mute">${esc(fmtD(T[k].date))} ${esc(T[k].note)}</td></tr>`),['Prova','Para','Pas','Shënim'])}
+  <p class="mute">Të dhënat janë lexuar vetëm për diagnostikim. Çdo ndryshim (hartat, rajoni, aktivizimi, firmware) kryhet nga servisi i autorizuar.</p>`}
+
+// ---------- demo / test ----------
+function audiCase(){const c=blank('audi','Audi A6 2020 – import nga Koreja');S=c;
+  const raw=`5F - Information Electronics
+System name: MU-H-LN-KR
+Software number: 4K0035085F
+Software version: P2873
+Software train (historik): MH2P_AS_AUG35_P2873
+Coded Laendervariante Navigation = EU
+Verkaufsland HMI = KR
+Verkaufsland Media = KR
+Region = Korea
+
+75 - Telematics
+Part number: 8W1035283B
+
+19 - CAN Gateway
+Part number: 4K0907468L`;
+  addScan('Demo: lexim 5F / 75 / 19 (para)','para','',raw,'demo – të dhënat e rastit',false);
+  c.cp.tests.kabllo.st='Punon';c.cp.tests.wireless.st='Nuk punon';
+  c.cp.dtc=[{id:uid(),code:'B201200',mod:'',desc:'Data set implausible',st:''},{id:uid(),code:'U110400',mod:'',desc:'',st:''}];
+  c.conf='Hartat dhe radioja EU ishin instaluar.\nApple CarPlay me kabllo punonte; Wireless CarPlay nuk punonte.\nNdryshimi i HMI, Media dhe Region në EU/Europe ishte diskutuar, por nuk ka backup përfundimtar që e konfirmon.';
+  return upsert('demo-audi',c)}
+function mbCase(){const c=blank('mercedes','Mercedes GLA 2020 – import nga Koreja');
+  c.target='Europe/ECE';c.inv.region={val:'Korea (sipas raportimit)',src:'raportim i pronarit – firmware-i raportohet si korean; pa raport diagnostik'};
+  c.conf='Qëllimi i parë: navigimi origjinal ta njohë hartën e Evropës dhe të llogarisë itinerare në Kosovë.\nShasia, njësia e multimedias dhe versioni i hartave janë të pakonfirmuara derisa të importohet raporti ose të plotësohen me dorë.';
+  return upsert('demo-mb',c)}
+function test(){
+  const rawA=`00 - Test Module (TESTUES)
+Part number: TEST000001
+Software version: T001
+Long coding: 01 02 0A FF 00 10
+Opsioni A = Joaktiv
+Vlera X = 5
+B000100 - Defekt testues`;
+  const rawB=`00 - Test Module (TESTUES)
+Part number: TEST000001
+Software version: T001
+Long coding: 01 02 02 FF 08 10
+Opsioni A = Aktiv
+Vlera X = 5
+Vlera Y = 7`;
+  const a=addScan('TEST: para (të dhëna fiktive)','para',today(),rawA,'shembull testues',false);
+  const b=addScan('TEST: pas (të dhëna fiktive)','pas',today(),rawB,'shembull testues',false);
+  if(!S.docs.some(d=>d.pn==='TEST000001'))S.docs.push({id:uid(),pn:'TEST000001',ver:'T001',byte:2,bit:3,desc:'Shembull testues: opsioni A'});
+  S.sel.a=a.id;S.sel.b=b.id;save()}
+function testMb(){const c=upsert('test-mb',blank('mercedes','TEST – Mercedes (të dhëna fiktive)'));S=c;G.active=c.id;
+  const raw=`XENTRY – raport testues (TË DHËNA FIKTIVE)
+FIN: W1N2470000TEST001
+Model series: 247
+MMI - Head unit
+Head unit: MBUX (TEST)
+Part number: A0000000000TEST
+Hardware version: TEST-HW-01
+Software version: TEST-SW-01
+Region: KOR (TEST)
+Map version: KOR TEST 1.0
+Navigation activation: Not activated
+B000000 - Gabim testues i navigimit`;
+  const s=addScan('TEST: raport XENTRY (fiktiv)','para',today(),raw,'import testues',false);
+  fillFrom(s.id);
+  c.mbDocs=[{id:uid(),pn:'A0000000000TEST',sw:'TEST-SW-01',pkg:'Europe/ECE',fw:'aktual',src:'Dokument testues (fiktiv)'}];
+  save();return c}
+$('bDemo').onclick=()=>{const c=audiCase();save();useCase(c.id);renderAll();$('cfgMsg').textContent='Demo Audi u rivendos.'};
+$('bDemoMb').onclick=()=>{const c=mbCase();save();useCase(c.id);renderAll();show('inv');$('cfgMsg').textContent='Demo Mercedes u rivendos.'};
+$('bTest').onclick=()=>{test();renderAll();$('cfgMsg').textContent='Shembulli testues u shtua në rastin aktual dhe u zgjodh te Krahasimi.'};
+$('bTestMb').onclick=()=>{const c=testMb();useCase(c.id);renderAll();show('chg');$('cfgMsg').textContent='Rasti testues Mercedes u krijua nga një raport fiktiv.'};
+$('bWipe').onclick=e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Konfirmo fshirjen e të gjitha rasteve';return}G={cases:[],active:''};const c=blank('audi','Rast i ri');G.cases.push(c);useCase(c.id);save();renderAll();e.target.textContent='Fshi të gjitha';delete e.target.dataset.sure};
+$('bExp').onclick=()=>download('krahasimi-'+today()+'.json',JSON.stringify(G,null,1),'application/json');
+$('fImp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());
+    if(Array.isArray(d.cases)){G=d;G.cases.forEach(fix)}else if(Array.isArray(d.scans)){const c=fix({...d,id:uid(),brand:d.brand||'audi'});G.cases.push(c);G.active=c.id}else throw 0;
+    useCase(G.active);save();renderAll();$('cfgMsg').textContent='Kopja u ngarkua.'}catch(err){$('cfgMsg').textContent='Skedari nuk është kopje e vlefshme.'}e.target.value=''};
+$('veh').oninput=e=>{S.veh=e.target.value;save();renderCases()};
+
+// ---------- cases ----------
+function renderCases(){$('caseSel').innerHTML=G.cases.map(c=>`<option value="${c.id}"${c.id===S.id?' selected':''}>${esc(c.veh||'Pa emër')} · ${BRAND[c.brand]}</option>`).join('');
+  $('brandPill').textContent=BRAND[S.brand];
+  document.querySelectorAll('[data-b]').forEach(el=>{el.style.display=el.dataset.b===S.brand?'':'none'})}
+$('caseSel').onchange=e=>{useCase(e.target.value);save();renderAll();show(S.brand==='mercedes'?'inv':'sk')};
+$('bNewCase').onclick=()=>{$('newCase').style.display='block';$('ncTitle').focus()};$('ncCancel').onclick=()=>{$('newCase').style.display='none'};
+$('fCase').onsubmit=e=>{e.preventDefault();const c=blank($('ncBrand').value,$('ncTitle').value.trim());G.cases.push(c);useCase(c.id);save();$('newCase').style.display='none';$('ncTitle').value='';renderAll();show(c.brand==='mercedes'?'inv':'sk')};
+$('bDelCase').onclick=e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Konfirmo';setTimeout(()=>{e.target.textContent='Fshi rastin';delete e.target.dataset.sure},4000);return}
+  G.cases=G.cases.filter(c=>c.id!==S.id);if(!G.cases.length)G.cases.push(blank('audi','Rast i ri'));useCase(G.cases[0].id);save();renderAll();show(S.brand==='mercedes'?'inv':'sk')};
+
+// ---------- tabs ----------
+const R={inv:renderInv,chg:renderChg,tst:renderTst,sk:renderScans,kr:()=>{renderSel();renderCmp()},lc:renderLC,cp:renderCP,dok:()=>{renderDocs();renderMbDocs()},rap:renderRep};
+function show(t){document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));
+  document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));R[t]&&R[t]()}
+$('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.t)};
+function renderAll(){$('veh').value=S.veh;renderCases();renderScans();renderSel();renderCmp();renderLC();renderCP();renderDocs();renderMbDocs();renderInv();renderChg();renderTst();renderRep()}
+if(!G.cases.length)audiCase();
+if(!G.mbSeeded){if(!G.cases.some(c=>c.tag==='demo-mb'))mbCase();G.mbSeeded=true}
+useCase(G.active||G.cases[0].id);save();
+$('nDate').value=today();renderAll();show(S.brand==='mercedes'?'inv':'sk');
+window.__t={parse,compare,lcDiffs,csv,checks,variant,getS:()=>S,getG:()=>G,useCase,test,testMb,renderAll,show};
+}
+</script>
+</body>
+</html>
