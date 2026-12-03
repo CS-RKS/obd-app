@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Auto Diagnostika</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: instrument, clear and calm. IDEA: car instrument cluster + logbook.
+   PICTURE: big RPM dial + speed on the dashboard tab. COLOUR: graphite, cool white, redline red, signal green, blue.
+   TYPE: Barlow Semi Condensed numbers, Barlow text. LAYOUT: one column, bottom tab bar like a native app. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f4f6,#101317);--card:light-dark(#fff,#191d23);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#5b6370,#9aa3af);--line:light-dark(#dde1e6,#2a3039);--red:#e5322d;--grn:#16a34a;--amb:#d97706;--blue:#2563eb}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.wrap{max-width:760px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) max(4vw,14px) 24px}
+.num{font-family:"Barlow Semi Condensed",system-ui,sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+h1{font:700 28px/1.05 "Barlow Semi Condensed",sans-serif;margin:0}
+h2{font:700 20px/1.2 "Barlow Semi Condensed",sans-serif;margin:0 0 10px}
+button,.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}button.dng{background:var(--red);border-color:var(--red);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input,select,textarea{font:16px Barlow,sans-serif;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+label{display:block;font-size:14px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.mute{color:var(--mute);font-size:14px}
+.tab{display:none}.tab.on{display:block}
+.item{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
+.item:first-child{border-top:0}.item .grow{flex:1}
+.x{min-height:36px;padding:0 10px;font-size:14px}
+.pill{font-size:12px;padding:2px 8px;border-radius:99px;white-space:nowrap;font-weight:600}
+.ok{background:#16a34a22;color:var(--grn)}.soon{background:#d9770622;color:var(--amb)}.bad{background:#e5322d22;color:var(--red)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media print{nav,.noprint,.top{display:none!important}body{padding:0}.tab{display:none!important}#t-rap{display:block!important}.card{border:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--mute);margin-right:6px}
+.dot.on{background:var(--grn)}.dot.busy{background:var(--amb)}
+#warn{display:none;border-color:var(--red)}
+#carSel{width:auto;max-width:200px}
+</style>
+<div class="top">
+  <div><h1>Auto Diagnostika</h1><div class="mute"><span id="dot" class="dot"></span><span id="status">Pa lidhje</span></div></div>
+  <div class="row"><select id="carSel" aria-label="Vetura aktive"></select><button id="bConn" class="pri">Lidhu</button></div>
+</div>
+<div id="warn" class="card"><b>Bluetooth nuk është në dispozicion këtu.</b> Në iPhone/iPad hape këtë faqe në aplikacionin <b>Bluefy – Web BLE Browser</b>. Safari nuk e mbështet Bluetooth-in. Udhëtimet, shpenzimet dhe servisi punojnë edhe pa lidhje.</div>
+
+<!-- ========== PANELI ========== -->
+<style>
+.dash{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px;align-items:center}
+.dial{position:relative}.dial svg{width:100%;height:auto;display:block}
+.dial .v{position:absolute;left:0;right:0;top:44%;text-align:center}.dial .v b{font-size:clamp(34px,9vw,52px);line-height:1}
+.spd b{font-size:clamp(48px,14vw,84px);line-height:.95;display:block}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}.tile b{font-size:28px;line-height:1.1}
+.bar{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .3s}
+@media(max-width:520px){.dash{grid-template-columns:1fr}.spd{text-align:center}.spd .row{justify-content:center}}
+</style>
+<section id="t-pan" class="tab on">
+  <div class="card">
+    <div class="dash">
+      <div class="dial">
+        <svg viewBox="0 0 200 170" aria-label="Rrotullimet e motorit">
+          <path id="arcBg" fill="none" stroke="var(--line)" stroke-width="14" stroke-linecap="round"/>
+          <path id="arcRed" fill="none" stroke="var(--red)" stroke-width="14" opacity=".35"/>
+          <path id="arcVal" fill="none" stroke="var(--blue)" stroke-width="14" stroke-linecap="round"/>
+        </svg>
+        <div class="v"><b class="num" id="vRpm">–</b><div class="mute">rpm</div></div>
+      </div>
+      <div class="spd"><b class="num" id="vSpd">–</b><span class="mute">km/h</span>
+        <div class="row" style="margin-top:14px"><button id="bLive" disabled>Nis leximin live</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="card" id="tripNow" style="display:none">
+    <div class="row" style="justify-content:space-between"><b>Udhëtimi aktual</b><button id="bEndTrip" class="x">Përfundo</button></div>
+    <div class="grid" style="margin-top:8px">
+      <div><span class="mute">Distanca</span><br><b class="num" id="tKm">0.0</b> km</div>
+      <div><span class="mute">Koha</span><br><b class="num" id="tTime">0:00</b></div>
+      <div><span class="mute">Shpejtësia maks.</span><br><b class="num" id="tMax">0</b> km/h</div>
+      <div><span class="mute">Karburant (vlerësim)</span><br><b class="num" id="tFuel">–</b> L</div>
+    </div>
+  </div>
+  <div class="grid" id="tiles" style="margin-top:14px"></div>
+</section>
+
+<!-- ========== DEFEKTET ========== -->
+<style>
+.code{font-size:20px;min-width:6.4em;white-space:nowrap}
+#confirm{display:none;margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--red)}
+.rd{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+</style>
+<section id="t-def" class="tab">
+  <div class="card">
+    <h2>Kodet e defekteve të motorit</h2>
+    <div class="row">
+      <button id="bRead" class="pri" disabled>Lexo defektet</button>
+      <button id="bClr" disabled>Fshi defektet</button>
+      <button id="bVin" disabled>Lexo VIN</button>
+    </div>
+    <div id="confirm">
+      <b>A je i sigurt?</b> Fshirja fik dritën Check Engine dhe reseton testet e emisioneve. Motori i fikur, kontakti i ndezur. Nëse defekti ekziston ende, kodi kthehet.
+      <div class="row" style="margin-top:10px"><button id="bYes" class="dng">Po, fshiji</button><button id="bNo">Anulo</button></div>
+    </div>
+    <div id="vin" class="mute" style="margin-top:10px"></div>
+    <div id="dtcs" style="margin-top:8px"><p class="mute">Lidhu dhe shtyp “Lexo defektet”.</p></div>
+  </div>
+  <div class="card">
+    <h2>Skanim i moduleve</h2>
+    <p class="mute" style="margin-top:0">Pyet çdo modul që përgjigjet në adresat diagnostike standarde (7E0–7E7) për defekte. Modulet pas gateway-it të markës (p.sh. multimedia, komforti) mund të mos përgjigjen.</p>
+    <button id="bScan" disabled>Skano modulet</button>
+    <div id="mods" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <h2>Gatishmëria për emisione</h2>
+    <button id="bReady" disabled>Kontrollo</button>
+    <div id="ready" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <details>
+      <summary style="cursor:pointer;font-weight:600;min-height:32px">Terminal (komanda manuale)</summary>
+      <form id="fCmd" class="row" style="margin-top:10px"><input id="iCmd" placeholder="p.sh. 010C ose ATRV" autocomplete="off" style="flex:1 1 140px;font-family:ui-monospace,Menlo,monospace;text-transform:uppercase"><button id="bSend" disabled>Dërgo</button></form>
+      <div id="log" style="background:#0b0e12;color:#cfe3d3;font:13px/1.45 ui-monospace,Menlo,monospace;border-radius:12px;padding:10px;height:200px;overflow:auto;white-space:pre-wrap;margin-top:10px"></div>
+    </details>
+  </div>
+</section>
+
+<!-- ========== UDHËTIME ========== -->
+<section id="t-udh" class="tab">
+  <div class="card">
+    <h2>Udhëtimet</h2>
+    <p class="mute" style="margin-top:0">Regjistrohen automatikisht kur leximi live është aktiv dhe vetura lëviz. Përfundojnë kur motori fiket ose kur shtyp “Përfundo”.</p>
+    <div class="grid" id="tripSum"></div>
+    <div id="trips" style="margin-top:10px"></div>
+  </div>
+</section>
+
+<!-- ========== SHPENZIME ========== -->
+<section id="t-shp" class="tab">
+  <div class="card">
+    <h2>Shto shpenzim</h2>
+    <form id="fExp" class="grid">
+      <div><label for="eDate">Data</label><input id="eDate" type="date" required></div>
+      <div><label for="eCat">Kategoria</label><select id="eCat"></select></div>
+      <div><label for="eAmt">Shuma (€)</label><input id="eAmt" type="number" step="0.01" min="0" inputmode="decimal" required></div>
+      <div><label for="eKm">Kilometrat</label><input id="eKm" type="number" min="0" inputmode="numeric"></div>
+      <div style="grid-column:1/-1"><label for="eNote">Shënim</label><input id="eNote" maxlength="120"></div>
+      <div style="grid-column:1/-1"><button class="pri">Ruaj shpenzimin</button></div>
+    </form>
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Përmbledhje</h2><select id="eYear" style="width:auto"></select></div>
+    <div id="expSum" style="margin-top:10px"></div>
+    <div id="exps" style="margin-top:10px"></div>
+  </div>
+</section>
+
+<!-- ========== SERVISI ========== -->
+<section id="t-ser" class="tab">
+  <div class="card">
+    <h2>Shto kujtues</h2>
+    <form id="fRem" class="grid">
+      <div><label for="rType">Lloji</label><select id="rType"></select></div>
+      <div><label for="rDate">Afati (data)</label><input id="rDate" type="date"></div>
+      <div><label for="rKm">Afati (km)</label><input id="rKm" type="number" min="0" inputmode="numeric"></div>
+      <div><label for="rNote">Shënim</label><input id="rNote" maxlength="120"></div>
+      <div style="grid-column:1/-1"><button class="pri">Ruaj kujtuesin</button> <span class="mute">Plotëso datën, kilometrat ose të dyja.</span></div>
+    </form>
+  </div>
+  <div class="card"><h2>Kujtuesit</h2><div id="rems"></div></div>
+</section>
+
+<!-- ========== RAPORTI ========== -->
+<section id="t-rap" class="tab">
+  <div class="card">
+    <div class="row noprint" style="justify-content:space-between"><h2 style="margin:0">Raporti i gjendjes</h2>
+      <div class="row"><button id="bPrint">Printo / PDF</button><button id="bCopy">Kopjo</button></div></div>
+    <div id="report" style="margin-top:12px"></div>
+  </div>
+</section>
+
+<!-- ========== GARAZHI ========== -->
+<section id="t-gar" class="tab">
+  <div class="card">
+    <h2>Garazhi</h2>
+    <div id="cars"></div>
+  </div>
+  <div class="card">
+    <h2 id="carFormT">Shto veturë</h2>
+    <form id="fCar" class="grid">
+      <input type="hidden" id="cId">
+      <div><label for="cName">Emri</label><input id="cName" required maxlength="40" placeholder="p.sh. Audi A6"></div>
+      <div><label for="cVin">VIN</label><input id="cVin" maxlength="17" style="text-transform:uppercase"></div>
+      <div><label for="cFuel">Karburanti</label><select id="cFuel"><option value="b">Benzinë</option><option value="d">Naftë</option></select></div>
+      <div><label for="cKm">Kilometrat aktuale</label><input id="cKm" type="number" min="0" inputmode="numeric"></div>
+      <div><label for="cPrice">Çmimi i karburantit (€/L)</label><input id="cPrice" type="number" step="0.01" min="0" inputmode="decimal"></div>
+      <div style="grid-column:1/-1" class="row"><button class="pri">Ruaj veturën</button><button type="button" id="bCarNew">E re</button></div>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Kopja rezervë</h2>
+    <p class="mute" style="margin-top:0">Të dhënat ruhen vetëm në këtë pajisje dhe në këtë shfletues. Shkarko një kopje herë pas here.</p>
+    <div class="row"><button id="bExport">Shkarko kopjen</button><label class="btn" for="fImport" style="color:var(--ink);font-size:16px">Ngarko kopjen</label><input id="fImport" type="file" accept=".json,application/json" hidden></div>
+    <div id="bkMsg" class="mute" style="margin-top:8px"></div>
+  </div>
+</section>
+
+</div>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;overflow-x:auto;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1 0 auto;border:0;border-radius:0;background:none;min-height:60px;font-size:14px;color:var(--mute);padding:0 12px}
+nav button.on{color:var(--blue);box-shadow:inset 0 3px 0 var(--blue)}
+</style>
+<nav id="nav">
+  <button data-t="pan" class="on">Paneli</button><button data-t="def">Defektet</button><button data-t="udh">Udhëtime</button><button data-t="shp">Shpenzime</button><button data-t="ser">Servisi</button><button data-t="rap">Raporti</button><button data-t="gar">Garazhi</button>
+</nav>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtD=s=>{if(!s)return '';const [y,m,d]=s.slice(0,10).split('-');return `${d}.${m}.${y}`};
+const eur=n=>'€'+(+n||0).toFixed(2);
+
+// ---------- storage ----------
+const KEY='autodiag1';
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!Array.isArray(S.cars))S={cars:[],active:null,trips:[],exp:[],rem:[],last:{}};
+if(!S.cars.length){const c={id:uid(),name:'Vetura ime',vin:'',fuel:'b',km:0,price:1.45};S.cars.push(c);S.active=c.id}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const car=()=>S.cars.find(c=>c.id===S.active)||S.cars[0];
+
+// ---------- tabs ----------
+const RENDER={udh:renderTrips,shp:renderExp,ser:renderRem,rap:renderReport,gar:renderCars};
+function show(t){document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));RENDER[t]&&RENDER[t]();scrollTo(0,0)}
+$('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.t)};
+function renderCarSel(){$('carSel').innerHTML=S.cars.map(c=>`<option value="${esc(c.id)}"${c.id===S.active?' selected':''}>${esc(c.name)}</option>`).join('')}
+$('carSel').onchange=e=>{S.active=e.target.value;save();const t=document.querySelector('.tab.on').id.slice(2);RENDER[t]&&RENDER[t]()};
+
+// ---------- BLE / ELM327 ----------
+const UUID=x=>'0000'+x+'-0000-1000-8000-00805f9b34fb';
+const SERVICES=[UUID('fff0'),UUID('ffe0'),UUID('18f0'),'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+const enc=new TextEncoder(),dec=new TextDecoder();
+let dev=null,rx=null,tx=null,buf='',waiter=null,queue=Promise.resolve(),live=false,isCAN=true,connected=false;
+
+function log(t,c){const L=$('log');L.textContent+=(c?c+' ':'')+t+'\n';L.scrollTop=L.scrollHeight}
+function setStatus(t,s){$('status').textContent=t;$('dot').className='dot'+(s?' '+s:'')}
+function enable(on){connected=on;['bLive','bRead','bClr','bVin','bSend','bScan','bReady'].forEach(i=>$(i).disabled=!on);$('bConn').textContent=on?'Shkëputu':'Lidhu';$('bConn').className=on?'':'pri'}
+function onData(e){buf+=dec.decode(e.target.value);const i=buf.indexOf('>');if(i>=0&&waiter){const r=buf.slice(0,i);buf=buf.slice(i+1);const w=waiter;waiter=null;w.ok(r)}}
+async function write(s){const d=enc.encode(s);for(let i=0;i<d.length;i+=20){const c=d.slice(i,i+20);
+  if(tx.properties.writeWithoutResponse&&tx.writeValueWithoutResponse)await tx.writeValueWithoutResponse(c);else await tx.writeValue(c)}}
+function send(cmd,ms=4000){
+  const run=()=>new Promise(async(ok,bad)=>{
+    if(!tx)return bad(new Error('Pa lidhje'));
+    buf='';const t=setTimeout(()=>{waiter=null;bad(new Error('Pa përgjigje: '+cmd))},ms);
+    waiter={ok:r=>{clearTimeout(t);ok(r)}};
+    try{await write(cmd+'\r')}catch(e){clearTimeout(t);waiter=null;bad(e)}
+  });
+  const p=queue.then(run,run);queue=p.catch(()=>{});return p;
+}
+const lines=(r,cmd)=>r.split(/[\r\n]+/).map(s=>s.trim()).filter(s=>s&&s!==cmd&&!/^SEARCHING/i.test(s));
+function joinFrames(r){const L=lines(r);const m=L.filter(l=>/^[0-9A-F]:/i.test(l));
+  return (m.length?[m.map(l=>l.slice(2)).join('')]:L).map(f=>f.replace(/\s/g,'').toUpperCase())}
+function bytesFor(r,pid){for(const h of joinFrames(r)){const i=h.indexOf('41'+pid);if(i>=0)return (h.slice(i+4).match(/../g)||[]).map(x=>parseInt(x,16))}return null}
+
+async function connect(){
+  if(!navigator.bluetooth){$('warn').style.display='block';return}
+  try{
+    setStatus('Duke kërkuar pajisjen…','busy');
+    dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SERVICES});
+    dev.addEventListener('gattserverdisconnected',onDisc);
+    const gatt=await dev.gatt.connect();rx=tx=null;
+    for(const s of SERVICES){let svc;try{svc=await gatt.getPrimaryService(s)}catch(e){continue}
+      const ch=await svc.getCharacteristics();rx=ch.find(c=>c.properties.notify||c.properties.indicate);tx=ch.find(c=>c.properties.write||c.properties.writeWithoutResponse);if(rx&&tx)break}
+    if(!rx||!tx)throw new Error('Pajisja nuk ka shërbim ELM327 BLE të njohur');
+    await rx.startNotifications();rx.addEventListener('characteristicvaluechanged',onData);
+    setStatus('Duke inicializuar…','busy');
+    for(const c of ['ATZ','ATE0','ATL0','ATS0','ATH0','ATAT1','ATSP0']){const r=await send(c,c==='ATZ'?5000:3000);log(r.trim(),c+' →')}
+    setStatus('Duke kërkuar protokollin…','busy');
+    const r0=await send('0100',15000);log(r0.trim(),'0100 →');
+    if(/UNABLE|NO DATA|ERROR/i.test(r0))throw new Error('Vetura nuk u përgjigj. A është kontakti i ndezur?');
+    const dp=(await send('ATDPN')).trim().replace(/^A/i,'');isCAN=/^[6-9A-C]/i.test(dp);log('Protokolli: '+dp+(isCAN?' (CAN)':''));
+    enable(true);setStatus('E lidhur: '+(dev.name||'OBD'),'on');
+  }catch(e){setStatus(e.message||String(e));log(String(e),'!');if(dev&&dev.gatt.connected)dev.gatt.disconnect()}
+}
+function onDisc(){live=false;endTrip();tx=rx=null;enable(false);$('bLive').textContent='Nis leximin live';setStatus('Pa lidhje')}
+async function pause(){const w=live;live=false;await queue;return w}
+
+// ---------- dial ----------
+const P=a=>{const r=a*Math.PI/180;return (100+80*Math.cos(r)).toFixed(2)+' '+(100+80*Math.sin(r)).toFixed(2)};
+const arc=(f0,f1)=>{const a0=150+240*f0,a1=150+240*Math.max(f1,f0+.001);return `M${P(a0)} A80 80 0 ${a1-a0>180?1:0} 1 ${P(a1)}`};
+$('arcBg').setAttribute('d',arc(0,1));$('arcRed').setAttribute('d',arc(6000/7000,1));
+function setRpm(v){$('vRpm').textContent=v==null?'–':Math.round(v);$('arcVal').setAttribute('d',v?arc(0,Math.min(v/7000,1)):'');$('arcVal').style.stroke=v>6000?'var(--red)':'var(--blue)'}
+setRpm(null);
+
+// ---------- live + trip ----------
+const GAUGES=[
+ {pid:'05',l:'Temp. e motorit',u:'°C',f:b=>b[0]-40,max:130},
+ {pid:'04',l:'Ngarkesa e motorit',u:'%',f:b=>b[0]*100/255,max:100},
+ {pid:'11',l:'Pedali i gazit',u:'%',f:b=>b[0]*100/255,max:100},
+ {pid:'0F',l:'Temp. e ajrit',u:'°C',f:b=>b[0]-40,max:80},
+ {pid:'0B',l:'Presioni i kolektorit',u:'kPa',f:b=>b[0],max:255},
+ {pid:'2F',l:'Niveli i karburantit',u:'%',f:b=>b[0]*100/255,max:100},
+ {pid:'RV',l:'Bateria',u:'V',max:16}
+];
+$('tiles').innerHTML=GAUGES.map(g=>`<div class="tile"><div class="mute">${g.l}</div><b class="num" id="g${g.pid}">–</b> <span class="mute">${g.u}</span><div class="bar"><i id="b${g.pid}"></i></div></div>`).join('');
+let trip=null,lastT=0,idleSince=0,fuelPid='?';
+function tick(spd,rpm,lph){
+  const now=Date.now(),dt=lastT?(now-lastT)/1000:0;lastT=now;if(dt>10)return;
+  if(!trip&&spd>0)trip={id:uid(),car:S.active,start:new Date().toISOString(),km:0,max:0,fuel:0,hasFuel:false};
+  if(!trip)return;
+  trip.km+=spd*dt/3600;trip.max=Math.max(trip.max,spd);
+  if(lph!=null){trip.fuel+=lph*dt/3600;trip.hasFuel=true}
+  if(!rpm&&!spd){idleSince=idleSince||now;if(now-idleSince>60000)endTrip()}else idleSince=0;
+  showTrip();
+}
+function showTrip(){$('tripNow').style.display=trip?'block':'none';if(!trip)return;
+  const m=Math.floor((Date.now()-new Date(trip.start))/60000);
+  $('tKm').textContent=trip.km.toFixed(1);$('tTime').textContent=Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
+  $('tMax').textContent=Math.round(trip.max);$('tFuel').textContent=trip.hasFuel?trip.fuel.toFixed(2):'–'}
+function endTrip(){if(!trip)return;trip.end=new Date().toISOString();
+  if(trip.km>=0.1){if(!trip.hasFuel)trip.fuel=null;delete trip.hasFuel;S.trips.unshift(trip);const c=S.cars.find(x=>x.id===trip.car);if(c)c.km=Math.round((+c.km||0)+trip.km);save()}
+  trip=null;lastT=0;idleSince=0;showTrip()}
+$('bEndTrip').onclick=endTrip;
+async function fuelRate(){
+  const c=car();
+  if(fuelPid!=='MAF'){const b=bytesFor(await send('015E'),'5E');if(b&&b.length>1){fuelPid='5E';return (b[0]*256+b[1])/20}if(fuelPid==='5E')return null;fuelPid='MAF'}
+  if(c.fuel!=='b')return null;
+  const m=bytesFor(await send('0110'),'10');return m&&m.length>1?((m[0]*256+m[1])/100)/14.7/745*3600:null;
+}
+async function loop(){
+  while(live){
+    try{
+      const r=bytesFor(await send('010C'),'0C'),rpm=r&&r.length>1?(r[0]*256+r[1])/4:null;setRpm(rpm);
+      const s=bytesFor(await send('010D'),'0D'),spd=s?s[0]:0;$('vSpd').textContent=s?s[0]:'–';
+      tick(spd,rpm||0,await fuelRate());
+      for(const g of GAUGES){if(!live)break;let v=null;
+        if(g.pid==='RV'){const m=(await send('ATRV')).match(/[\d.]+/);v=m?parseFloat(m[0]):null;if(v)S.last.volt=v}
+        else{const b=bytesFor(await send('01'+g.pid),g.pid);v=b&&b.length?g.f(b):null;if(g.pid==='05'&&v!=null)S.last.cool=v}
+        $('g'+g.pid).textContent=v==null?'–':(g.u==='V'?v.toFixed(1):Math.round(v));
+        $('b'+g.pid).style.width=v==null?'0':Math.max(0,Math.min(100,v/g.max*100))+'%';
+        const s2=bytesFor(await send('010D'),'0D');if(s2){$('vSpd').textContent=s2[0];tick(s2[0],rpm||0,null)}
+      }
+      save();
+    }catch(e){log(String(e),'!')}
+  }
+}
+function toggleLive(){live=!live;$('bLive').textContent=live?'Ndal leximin':'Nis leximin live';if(live)loop();else endTrip()}
+
+// ---------- DTC ----------
+const DESC={P0087:'Presion i ulët i karburantit në rail',P0100:'Sensori MAF – qarku',P0101:'Sensori MAF jashtë rangut',P0113:'Sensori i temp. së ajrit – sinjal i lartë',P0128:'Termostati – motori nuk ngrohet mjaftueshëm',P0171:'Përzierje shumë e varfër (banka 1)',P0172:'Përzierje shumë e pasur (banka 1)',P0174:'Përzierje shumë e varfër (banka 2)',P0175:'Përzierje shumë e pasur (banka 2)',P0299:'Turbo – presion më i ulët se duhet',P0300:'Mosndezje e rastësishme',P0335:'Sensori i boshtit me bërryla',P0340:'Sensori i boshtit me kamë',P0400:'Rrjedha e EGR – defekt',P0401:'Rrjedhë e pamjaftueshme e EGR',P0420:'Katalizatori nën prag (banka 1)',P0430:'Katalizatori nën prag (banka 2)',P0440:'Sistemi EVAP',P0442:'Rrjedhje e vogël EVAP',P0455:'Rrjedhje e madhe EVAP',P0500:'Sensori i shpejtësisë',P0505:'Kontrolli i ralantit',P0562:'Tension i ulët i sistemit',P0700:'Kutia e shpejtësive – shiko modulin e kutisë',P2002:'Filtri DPF nën prag',P242F:'Filtri DPF – bllokim nga hiri',U0100:'Humbje komunikimi me modulin e motorit',U0121:'Humbje komunikimi me ABS'};
+for(let i=1;i<=8;i++)DESC['P030'+i]='Mosndezje në cilindrin '+i;
+const decode=h=>{const a=parseInt(h[0],16);return 'PCBU'[a>>2]+(a&3)+h.slice(1,4)};
+function parseDTC(r,head){if(/NO DATA/i.test(r))return [];const out=new Set();
+  for(const f of joinFrames(r)){const i=f.indexOf(head);if(i<0)continue;let d=f.slice(i+2);if(isCAN)d=d.slice(2);
+    for(let j=0;j+4<=d.length;j+=4){const c=d.slice(j,j+4);if(c!=='0000')out.add(decode(c))}}
+  return [...out]}
+function parseUDS(r){const out=[];
+  for(const f of joinFrames(r)){const i=f.indexOf('5902');if(i<0)continue;const d=f.slice(i+6);
+    for(let j=0;j+8<=d.length;j+=8){const c=d.slice(j,j+6),st=parseInt(d.slice(j+6,j+8),16);if(c==='000000'||!st)continue;
+      out.push({code:decode(c.slice(0,4))+'-'+c.slice(4),st:st&8?'aktiv':st&4?'në pritje':'histori'})}}
+  return out}
+const dtcRow=(c,tag)=>{const base=c.slice(0,5);return `<div class="item"><span class="code num">${esc(c)}</span><span class="grow">${esc(DESC[base]||'Kod pa përshkrim në listë')} ${tag?`<span class="pill ${tag==='aktiv'?'bad':'soon'}">${esc(tag)}</span>`:''}<br><a class="mute" href="https://www.google.com/search?q=${encodeURIComponent(base+' '+car().name)}">Kërko ↗</a></span></div>`};
+async function readDTC(){
+  const was=await pause();$('dtcs').innerHTML='<p class="mute">Duke lexuar…</p>';
+  try{const st=parseDTC(await send('03',8000),'43'),pn=parseDTC(await send('07',8000),'47').filter(c=>!st.includes(c));
+    S.last={...S.last,car:S.active,date:new Date().toISOString(),dtcs:st,pend:pn};save();
+    $('dtcs').innerHTML=st.length+pn.length?st.map(c=>dtcRow(c,'aktiv')).join('')+pn.map(c=>dtcRow(c,'në pritje')).join(''):'<p><b style="color:var(--grn)">Nuk ka kode defektesh.</b></p>';
+  }catch(e){$('dtcs').innerHTML='<p>'+esc(e.message)+'</p>'}
+  if(was)toggleLive();
+}
+async function clearDTC(){$('confirm').style.display='none';await pause();
+  try{const r=await send('04',8000);log(r.trim(),'04 →');$('dtcs').innerHTML=/44/.test(r.replace(/\s/g,''))?'<p><b>Kodet u fshinë.</b> Lexoji përsëri për kontroll.</p>':'<p>Vetura nuk e pranoi fshirjen: '+esc(r.trim())+'</p>'}
+  catch(e){$('dtcs').innerHTML='<p>'+esc(e.message)+'</p>'}}
+async function readVIN(){await pause();
+  try{let h=joinFrames(await send('0902',8000)).join('');const i=h.indexOf('4902');h=i>=0?h.slice(i+6):'';
+    const vin=(h.match(/../g)||[]).map(x=>parseInt(x,16)).filter(c=>c>47&&c<91).map(c=>String.fromCharCode(c)).join('').slice(-17);
+    if(vin.length===17){$('vin').textContent='VIN: '+vin;const c=car();if(!c.vin){c.vin=vin;save()}}else $('vin').textContent='VIN nuk u lexua (disa vetura nuk e japin përmes OBD).'}
+  catch(e){$('vin').textContent=e.message}}
+const MODS={'7E0':'Motori','7E1':'Kutia e shpejtësive','7E2':'Moduli 7E2','7E3':'Moduli 7E3','7E4':'Moduli 7E4 (shpesh hibrid/bateri)','7E5':'Moduli 7E5','7E6':'Moduli 7E6','7E7':'Moduli 7E7'};
+async function scanMods(){
+  if(!isCAN){$('mods').innerHTML='<p>Skanimi i moduleve kërkon veturë me protokoll CAN.</p>';return}
+  const was=await pause();const res=[];$('bScan').disabled=true;
+  try{for(const h of Object.keys(MODS)){
+      $('mods').innerHTML=`<p class="mute">Duke pyetur ${esc(MODS[h])}…</p>`;
+      await send('ATSH'+h);let r='';
+      try{r=await send('1902FF',3000)}catch(e){continue}
+      const flat=r.replace(/\s/g,'').toUpperCase();
+      if(/NODATA|ERROR|CANERROR|\?/.test(flat)&&!flat.includes('59')&&!flat.includes('7F'))continue;
+      let list;
+      if(flat.includes('5902'))list=parseUDS(r);
+      else{try{list=parseDTC(await send('03',3000),'43').map(c=>({code:c,st:'aktiv'}))}catch(e){list=[]}}
+      res.push({h,name:MODS[h],list});
+    }}
+  finally{try{await send('ATSH7DF')}catch(e){}$('bScan').disabled=false}
+  S.last={...S.last,car:S.active,date:new Date().toISOString(),mods:res};save();
+  $('mods').innerHTML=res.length?res.map(m=>`<div style="margin-top:10px"><b>${esc(m.name)}</b> <span class="mute">(${esc(m.h)})</span> ${m.list.length?`<span class="pill bad">${m.list.length} defekte</span>`:'<span class="pill ok">OK</span>'}${m.list.map(d=>dtcRow(d.code,d.st)).join('')}</div>`).join(''):'<p>Asnjë modul nuk u përgjigj.</p>';
+  if(was)toggleLive();
+}
+function parseReady(b){if(!b||b.length<4)return null;const [A,B,C,D]=b,diesel=!!(B&8),list=[];
+  [['Mosndezja',0],['Sistemi i karburantit',1],['Komponentët',2]].forEach(([l,i])=>{if(B&(1<<i))list.push([l,!(B&(1<<(i+4)))])});
+  const sp=['Katalizatori','Katalizatori i ngrohur','Sistemi EVAP','Ajri sekondar',null,'Sensori i oksigjenit','Ngrohësi i sensorit O2','Sistemi EGR'];
+  const di=['Katalizatori NMHC','Sistemi NOx/SCR',null,'Presioni i turbos',null,'Sensori i gazrave','Filtri DPF','EGR / VVT'];
+  (diesel?di:sp).forEach((l,i)=>{if(l&&(C&(1<<i)))list.push([l,!(D&(1<<i))])});
+  return {mil:!!(A&128),n:A&127,list}}
+const readyHTML=r=>r?`<p>Drita Check Engine: <b style="color:${r.mil?'var(--red)':'var(--grn)'}">${r.mil?'e ndezur':'e fikur'}</b> · Kode të ruajtura: <b>${r.n}</b></p>`+r.list.map(([l,ok])=>`<div class="rd"><span>${esc(l)}</span><span class="pill ${ok?'ok':'soon'}">${ok?'Gati':'Jo gati'}</span></div>`).join(''):'<p>Nuk u lexua.</p>';
+async function readReady(){const was=await pause();
+  try{const r=parseReady(bytesFor(await send('0101'),'01'));S.last={...S.last,car:S.active,ready:r};save();$('ready').innerHTML=readyHTML(r)}
+  catch(e){$('ready').innerHTML='<p>'+esc(e.message)+'</p>'}
+  if(was)toggleLive()}
+
+// ---------- trips ----------
+function renderTrips(){
+  const T=S.trips.filter(t=>t.car===S.active),c=car();
+  const km=T.reduce((a,t)=>a+t.km,0),fu=T.reduce((a,t)=>a+(t.fuel||0),0),fk=T.filter(t=>t.fuel!=null).reduce((a,t)=>a+t.km,0);
+  $('tripSum').innerHTML=[['Udhëtime',T.length],['Kilometra',km.toFixed(0)],['Mesatarja (L/100km)',fk>1?(fu/fk*100).toFixed(1):'–'],['Kosto e karburantit',fu?eur(fu*(+c.price||0)):'–']]
+    .map(([l,v])=>`<div><span class="mute">${l}</span><br><b class="num" style="font-size:24px">${esc(v)}</b></div>`).join('');
+  $('trips').innerHTML=T.length?T.slice(0,100).map(t=>{const m=Math.round((new Date(t.end)-new Date(t.start))/60000);
+    return `<div class="item"><div class="grow"><b>${fmtD(t.start.slice(0,10))}</b> <span class="mute">${new Date(t.start).toTimeString().slice(0,5)} · ${m} min</span><br><span class="num">${t.km.toFixed(1)} km</span> <span class="mute">· maks. ${Math.round(t.max)} km/h${t.fuel!=null?` · ${t.fuel.toFixed(2)} L (${(t.fuel/t.km*100).toFixed(1)} L/100km)`:''}</span></div><button class="x" data-del-trip="${esc(t.id)}">Fshi</button></div>`}).join(''):'<p class="mute">Ende nuk ka udhëtime për këtë veturë.</p>';
+}
+$('trips').onclick=e=>{const id=e.target.dataset.delTrip;if(id){S.trips=S.trips.filter(t=>t.id!==id);save();renderTrips()}};
+
+// ---------- expenses ----------
+const CATS=['Karburant','Servis','Goma','Sigurim','Regjistrim','Pjesë','Larje','Parking / gjoba','Tjetër'];
+$('eCat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');$('eDate').value=today();
+$('fExp').onsubmit=e=>{e.preventDefault();S.exp.unshift({id:uid(),car:S.active,date:$('eDate').value,cat:$('eCat').value,amt:+$('eAmt').value,km:$('eKm').value?+$('eKm').value:null,note:$('eNote').value.trim()});
+  const k=+$('eKm').value,c=car();if(k>(+c.km||0))c.km=k;save();$('eAmt').value='';$('eKm').value='';$('eNote').value='';renderExp()};
+function renderExp(){
+  const E=S.exp.filter(x=>x.car===S.active),yrs=[...new Set([today().slice(0,4),...E.map(x=>x.date.slice(0,4))])].sort().reverse();
+  const cur=$('eYear').value&&yrs.includes($('eYear').value)?$('eYear').value:yrs[0];
+  $('eYear').innerHTML=yrs.map(y=>`<option${y===cur?' selected':''}>${esc(y)}</option>`).join('');
+  const Y=E.filter(x=>x.date.startsWith(cur)),tot=Y.reduce((a,x)=>a+x.amt,0),by={};Y.forEach(x=>by[x.cat]=(by[x.cat]||0)+x.amt);
+  const mx=Math.max(1,...Object.values(by));
+  $('expSum').innerHTML=`<p style="margin:0">Gjithsej ${esc(cur)}: <b class="num" style="font-size:26px">${eur(tot)}</b></p>`+Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div style="margin-top:8px"><div class="row" style="justify-content:space-between"><span>${esc(k)}</span><span class="num">${eur(v)}</span></div><div class="bar"><i style="width:${v/mx*100}%"></i></div></div>`).join('');
+  $('exps').innerHTML=Y.length?Y.map(x=>`<div class="item"><div class="grow"><b>${esc(x.cat)}</b> <span class="mute">${fmtD(x.date)}${x.km?' · '+x.km+' km':''}</span>${x.note?`<br><span class="mute">${esc(x.note)}</span>`:''}</div><b class="num">${eur(x.amt)}</b><button class="x" data-del-exp="${esc(x.id)}">Fshi</button></div>`).join(''):'<p class="mute">Nuk ka shpenzime për këtë vit.</p>';
+}
+$('eYear').onchange=renderExp;
+$('exps').onclick=e=>{const id=e.target.dataset.delExp;if(id){S.exp=S.exp.filter(x=>x.id!==id);save();renderExp()}};
+
+// ---------- reminders ----------
+const RT=['Ndërrim vaji','Filtri i ajrit','Filtri i kabinës','Filtri i karburantit','Frenat','Rripi i distribucionit','Gomat (dimër/verë)','Regjistrimi','Sigurimi','Kontrolli teknik','Tjetër'];
+$('rType').innerHTML=RT.map(c=>`<option>${c}</option>`).join('');
+$('fRem').onsubmit=e=>{e.preventDefault();if(!$('rDate').value&&!$('rKm').value){$('rNote').placeholder='Shto datën ose kilometrat';return}
+  S.rem.push({id:uid(),car:S.active,type:$('rType').value,date:$('rDate').value||null,km:$('rKm').value?+$('rKm').value:null,note:$('rNote').value.trim()});save();
+  $('rDate').value='';$('rKm').value='';$('rNote').value='';renderRem()};
+function remState(r){const c=S.cars.find(x=>x.id===r.car)||car();let lvl=0,msg=[];
+  if(r.date){const d=Math.round((new Date(r.date+'T12:00')-new Date(today()+'T12:00'))/864e5);msg.push(d<0?`kaloi ${-d} ditë`:`për ${d} ditë`);lvl=Math.max(lvl,d<0?2:d<=30?1:0)}
+  if(r.km!=null){const k=r.km-(+c.km||0);msg.push(k<0?`kaloi ${-k} km`:`edhe ${k} km`);lvl=Math.max(lvl,k<0?2:k<=1000?1:0)}
+  return {lvl,msg:msg.join(' · ')}}
+function renderRem(){
+  const R=S.rem.filter(r=>r.car===S.active).map(r=>({...r,s:remState(r)})).sort((a,b)=>b.s.lvl-a.s.lvl);
+  $('rems').innerHTML=`<p class="mute" style="margin-top:0">Kilometrat aktuale: <b>${esc(car().km||0)}</b> km (ndryshoji te Garazhi)</p>`+(R.length?R.map(r=>`<div class="item"><div class="grow"><b>${esc(r.type)}</b> <span class="pill ${['ok','soon','bad'][r.s.lvl]}">${['Në rregull','Së shpejti','Ka kaluar'][r.s.lvl]}</span><br><span class="mute">${r.date?fmtD(r.date):''}${r.date&&r.km!=null?' / ':''}${r.km!=null?r.km+' km':''} — ${esc(r.s.msg)}${r.note?' · '+esc(r.note):''}</span></div><button class="x" data-done="${esc(r.id)}">U krye</button></div>`).join(''):'<p class="mute">Nuk ka kujtues.</p>');
+}
+$('rems').onclick=e=>{const id=e.target.dataset.done;if(!id)return;const r=S.rem.find(x=>x.id===id);
+  S.exp.unshift({id:uid(),car:r.car,date:today(),cat:'Servis',amt:0,km:+car().km||null,note:r.type+' (shëno shumën)'});
+  S.rem=S.rem.filter(x=>x.id!==id);save();renderRem()};
+
+// ---------- report ----------
+function reportData(){
+  const c=car(),L=S.last.car===c.id?S.last:{},yr=today().slice(0,4);
+  const exp=S.exp.filter(x=>x.car===c.id&&x.date.startsWith(yr)).reduce((a,x)=>a+x.amt,0);
+  const rem=S.rem.filter(r=>r.car===c.id).map(r=>({...r,s:remState(r)})).filter(r=>r.s.lvl>0);
+  return {c,L,yr,exp,rem}}
+function renderReport(){const {c,L,yr,exp,rem}=reportData();
+  const mods=(L.mods||[]).map(m=>`<div class="rd"><span>${esc(m.name)}</span><span class="pill ${m.list.length?'bad':'ok'}">${m.list.length?m.list.map(d=>esc(d.code)).join(', '):'OK'}</span></div>`).join('');
+  $('report').innerHTML=`<h1 style="font-size:24px">${esc(c.name)}</h1><p class="mute">${c.vin?'VIN '+esc(c.vin)+' · ':''}${esc(c.km||0)} km · ${c.fuel==='d'?'Naftë':'Benzinë'} · Raport i ${fmtD(today())}</p>
+  <div class="grid">
+   <div class="tile"><div class="mute">Defekte motori</div><b class="num">${L.dtcs?L.dtcs.length:'–'}</b></div>
+   <div class="tile"><div class="mute">Bateria</div><b class="num">${L.volt?L.volt.toFixed(1)+' V':'–'}</b></div>
+   <div class="tile"><div class="mute">Temp. e motorit</div><b class="num">${L.cool!=null?Math.round(L.cool)+' °C':'–'}</b></div>
+   <div class="tile"><div class="mute">Shpenzime ${esc(yr)}</div><b class="num">${eur(exp)}</b></div>
+  </div>
+  <h2 style="margin-top:16px">Defektet</h2>${L.dtcs?(L.dtcs.length+(L.pend||[]).length?L.dtcs.map(x=>dtcRow(x,'aktiv')).join('')+(L.pend||[]).map(x=>dtcRow(x,'në pritje')).join(''):'<p style="color:var(--grn)"><b>Pa defekte.</b></p>'):'<p class="mute">Nuk është lexuar ende.</p>'}
+  ${mods?`<h2 style="margin-top:16px">Modulet</h2>${mods}`:''}
+  ${L.ready?`<h2 style="margin-top:16px">Gatishmëria për emisione</h2>${readyHTML(L.ready)}`:''}
+  <h2 style="margin-top:16px">Servisi</h2>${rem.length?rem.map(r=>`<div class="rd"><span>${esc(r.type)}</span><span class="pill ${r.s.lvl>1?'bad':'soon'}">${esc(r.s.msg)}</span></div>`).join(''):'<p class="mute">Asgjë nuk është afër afatit.</p>'}
+  ${L.date?`<p class="mute">Leximi i fundit: ${fmtD(L.date.slice(0,10))} ${new Date(L.date).toTimeString().slice(0,5)}</p>`:''}`;
+}
+$('bPrint').onclick=()=>{try{window.print()}catch(e){}};
+$('bCopy').onclick=async()=>{const {c,L,yr,exp,rem}=reportData();
+  const t=[`RAPORT – ${c.name} (${fmtD(today())})`,c.vin?'VIN: '+c.vin:'',`Km: ${c.km||0}`,`Defekte motori: ${L.dtcs?(L.dtcs.join(', ')||'asnjë'):'pa lexuar'}`,L.pend&&L.pend.length?'Në pritje: '+L.pend.join(', '):'',
+    ...(L.mods||[]).map(m=>`${m.name}: ${m.list.map(d=>d.code).join(', ')||'OK'}`),L.volt?`Bateria: ${L.volt.toFixed(1)} V`:'',`Shpenzime ${yr}: ${eur(exp)}`,...rem.map(r=>`Servis: ${r.type} – ${r.s.msg}`)].filter(Boolean).join('\n');
+  try{await navigator.clipboard.writeText(t);$('bCopy').textContent='U kopjua'}catch(e){$('bCopy').textContent='Nuk u kopjua'}setTimeout(()=>$('bCopy').textContent='Kopjo',1800)};
+
+// ---------- garage ----------
+function fillCar(c){$('cId').value=c?c.id:'';$('cName').value=c?c.name:'';$('cVin').value=c?c.vin:'';$('cFuel').value=c?c.fuel:'b';$('cKm').value=c?c.km:'';$('cPrice').value=c?c.price:'1.45';$('carFormT').textContent=c?'Ndrysho veturën':'Shto veturë'}
+function renderCars(){
+  $('cars').innerHTML=S.cars.map(c=>`<div class="item"><div class="grow"><b>${esc(c.name)}</b> ${c.id===S.active?'<span class="pill ok">aktive</span>':''}<br><span class="mute">${c.vin?esc(c.vin)+' · ':''}${esc(c.km||0)} km · ${c.fuel==='d'?'Naftë':'Benzinë'}</span></div><button class="x" data-edit="${esc(c.id)}">Ndrysho</button>${S.cars.length>1?`<button class="x" data-delcar="${esc(c.id)}">Fshi</button>`:''}</div>`).join('');
+  if(!$('cId').value)fillCar(car());
+}
+$('cars').onclick=e=>{const ed=e.target.dataset.edit,dl=e.target.dataset.delcar;
+  if(ed)fillCar(S.cars.find(c=>c.id===ed));
+  if(dl){if(e.target.dataset.sure){S.cars=S.cars.filter(c=>c.id!==dl);['trips','exp','rem'].forEach(k=>S[k]=S[k].filter(x=>x.car!==dl));if(S.active===dl)S.active=S.cars[0].id;save();renderCarSel();fillCar(null);renderCars()}
+    else{e.target.dataset.sure=1;e.target.textContent='Konfirmo fshirjen';e.target.className='x dng'}}};
+$('bCarNew').onclick=()=>fillCar(null);
+$('fCar').onsubmit=e=>{e.preventDefault();const id=$('cId').value,d={name:$('cName').value.trim(),vin:$('cVin').value.trim().toUpperCase(),fuel:$('cFuel').value,km:+$('cKm').value||0,price:+$('cPrice').value||0};
+  if(id)Object.assign(S.cars.find(c=>c.id===id),d);else{const c={id:uid(),...d};S.cars.push(c);S.active=c.id;$('cId').value=c.id}
+  save();renderCarSel();renderCars()};
+$('bExport').onclick=()=>{const b=new Blob([JSON.stringify(S,null,1)],{type:'application/json'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download='auto-diagnostika-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();$('bkMsg').textContent='Kopja u krijua.'};
+$('fImport').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());if(!Array.isArray(d.cars)||!d.cars.length)throw 0;S={trips:[],exp:[],rem:[],last:{},...d};save();renderCarSel();fillCar(null);renderCars();$('bkMsg').textContent='Të dhënat u ngarkuan.'}
+  catch(err){$('bkMsg').textContent='Skedari nuk është kopje e vlefshme.'}e.target.value=''};
+
+// ---------- wire ----------
+$('bConn').onclick=()=>connected?dev.gatt.disconnect():connect();
+$('bLive').onclick=toggleLive;$('bRead').onclick=readDTC;$('bVin').onclick=readVIN;$('bScan').onclick=scanMods;$('bReady').onclick=readReady;
+$('bClr').onclick=()=>{$('confirm').style.display='block'};$('bNo').onclick=()=>{$('confirm').style.display='none'};$('bYes').onclick=clearDTC;
+$('fCmd').onsubmit=async e=>{e.preventDefault();const c=$('iCmd').value.trim().toUpperCase();if(!c)return;$('iCmd').value='';log(c,'>');try{log((await send(c,8000)).trim())}catch(err){log(String(err),'!')}};
+if(!navigator.bluetooth)$('warn').style.display='block';
+renderCarSel();
+window.__t={parseDTC,parseUDS,parseReady,bytesFor,setCAN:v=>isCAN=v};
+}
+</script>
+</body>
+</html>
