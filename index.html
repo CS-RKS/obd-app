@@ -93,6 +93,16 @@ label{display:block;font-size:14px;color:var(--mute)}
   <div class="grid" id="tiles" style="margin-top:14px"></div>
 </section>
 
+<!-- ========== SENSORË ========== -->
+<section id="t-sen" class="tab">
+  <div class="card">
+    <h2>Të gjithë sensorët</h2>
+    <p class="mute" style="margin-top:0">Zbulon automatikisht cilët parametra i mbështet vetura dhe i lexon të gjithë njëherësh. Kontakti i ndezur (ose motori në punë për vlera reale).</p>
+    <div class="row"><button id="bSensors" disabled>Lexo të gjithë sensorët</button><span id="senMsg" class="mute"></span></div>
+    <div class="scroll" style="margin-top:10px"><table id="senTab"></table></div>
+  </div>
+</section>
+
 <!-- ========== DEFEKTET ========== -->
 <style>
 .code{font-size:20px;min-width:6.4em;white-space:nowrap}
@@ -115,9 +125,20 @@ label{display:block;font-size:14px;color:var(--mute)}
     <div id="dtcs" style="margin-top:8px"><p class="mute">Lidhu dhe shtyp “Lexo defektet”.</p></div>
   </div>
   <div class="card">
+    <h2>Të dhëna të zgjeruara</h2>
+    <div class="row">
+      <button id="bFreeze" disabled>Freeze frame</button>
+      <button id="bMode6" disabled>Teste Mode 06</button>
+    </div>
+    <p class="mute">Freeze frame: gjendja e motorit në çastin e një defekti. Mode 06: rezultatet e testeve të brendshme (katalizator, sensorë O2, EVAP) me prag dhe PASS/FAIL.</p>
+    <div id="freeze" style="margin-top:4px"></div>
+    <div id="mode6" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
     <h2>Skanim i moduleve</h2>
     <p class="mute" style="margin-top:0">Pyet çdo modul që përgjigjet në adresat diagnostike standarde (7E0–7E7) për defekte. Modulet pas gateway-it të markës (p.sh. multimedia, komforti) mund të mos përgjigjen.</p>
-    <button id="bScan" disabled>Skano modulet</button>
+    <label class="row" style="color:var(--ink);font-size:15px"><input id="extScan" type="checkbox" style="width:auto"> Skanim i zgjeruar (provon më shumë adresa; më i ngadaltë)</label>
+    <button id="bScan" disabled style="margin-top:8px">Skano modulet</button>
     <div id="mods" style="margin-top:8px"></div>
   </div>
   <div class="card">
@@ -227,7 +248,7 @@ nav button{flex:1 0 auto;border:0;border-radius:0;background:none;min-height:60p
 nav button.on{color:var(--blue);box-shadow:inset 0 3px 0 var(--blue)}
 </style>
 <nav id="nav">
-  <button data-t="pan" class="on">Paneli</button><button data-t="def">Defektet</button><button data-t="udh">Udhëtime</button><button data-t="shp">Shpenzime</button><button data-t="ser">Servisi</button><button data-t="rap">Raporti</button><button data-t="gar">Garazhi</button>
+  <button data-t="pan" class="on">Paneli</button><button data-t="sen">Sensorë</button><button data-t="def">Defektet</button><button data-t="udh">Udhëtime</button><button data-t="shp">Shpenzime</button><button data-t="ser">Servisi</button><button data-t="rap">Raporti</button><button data-t="gar">Garazhi</button>
 </nav>
 
 <script>
@@ -264,7 +285,7 @@ let dev=null,rx=null,tx=null,buf='',waiter=null,queue=Promise.resolve(),live=fal
 
 function log(t,c){const L=$('log');L.textContent+=(c?c+' ':'')+t+'\n';L.scrollTop=L.scrollHeight}
 function setStatus(t,s){$('status').textContent=t;$('dot').className='dot'+(s?' '+s:'')}
-function enable(on){connected=on;['bLive','bRead','bClr','bVin','bSend','bScan','bReady'].forEach(i=>$(i).disabled=!on);$('bConn').textContent=on?'Shkëputu':'Lidhu';$('bConn').className=on?'':'pri'}
+function enable(on){connected=on;['bLive','bRead','bClr','bVin','bSend','bScan','bReady','bSensors','bFreeze','bMode6'].forEach(i=>$(i).disabled=!on);$('bConn').textContent=on?'Shkëputu':'Lidhu';$('bConn').className=on?'':'pri'}
 function onData(e){buf+=dec.decode(e.target.value);const i=buf.indexOf('>');if(i>=0&&waiter){const r=buf.slice(0,i);buf=buf.slice(i+1);const w=waiter;waiter=null;w.ok(r)}}
 async function write(s){const d=enc.encode(s);for(let i=0;i<d.length;i+=20){const c=d.slice(i,i+20);
   if(tx.properties.writeWithoutResponse&&tx.writeValueWithoutResponse)await tx.writeValueWithoutResponse(c);else await tx.writeValue(c)}}
@@ -391,17 +412,31 @@ async function readDTC(){
 async function clearDTC(){$('confirm').style.display='none';await pause();
   try{const r=await send('04',8000);log(r.trim(),'04 →');$('dtcs').innerHTML=/44/.test(r.replace(/\s/g,''))?'<p><b>Kodet u fshinë.</b> Lexoji përsëri për kontroll.</p>':'<p>Vetura nuk e pranoi fshirjen: '+esc(r.trim())+'</p>'}
   catch(e){$('dtcs').innerHTML='<p>'+esc(e.message)+'</p>'}}
-async function readVIN(){await pause();
+function ascii09(r,pid){let h=joinFrames(r).join('');const i=h.indexOf('49'+pid);if(i<0)return '';h=h.slice(i+4).replace(/^../,'');
+  return (h.match(/../g)||[]).map(x=>parseInt(x,16)).filter(c=>c>31&&c<127).map(c=>String.fromCharCode(c)).join('').trim()}
+function hex09(r,pid){let h=joinFrames(r).join('');const i=h.indexOf('49'+pid);if(i<0)return '';h=h.slice(i+4).replace(/^../,'');return (h.match(/.{1,8}/g)||[]).join(' ').trim()}
+async function readVIN(){const was=await pause();$('vin').innerHTML='<p class="mute">Duke lexuar…</p>';
   try{let h=joinFrames(await send('0902',8000)).join('');const i=h.indexOf('4902');h=i>=0?h.slice(i+6):'';
     const vin=(h.match(/../g)||[]).map(x=>parseInt(x,16)).filter(c=>c>47&&c<91).map(c=>String.fromCharCode(c)).join('').slice(-17);
-    if(vin.length===17){$('vin').textContent='VIN: '+vin;const c=car();if(!c.vin){c.vin=vin;save()}}else $('vin').textContent='VIN nuk u lexua (disa vetura nuk e japin përmes OBD).'}
-  catch(e){$('vin').textContent=e.message}}
+    const rows=[];
+    if(vin.length===17){rows.push(['VIN',vin]);const c=car();if(!c.vin){c.vin=vin;save()}}
+    let cal='',cvn='',ecu='';
+    try{cal=ascii09(await send('0904',6000),'04')}catch(e){}
+    try{cvn=hex09(await send('0906',6000),'06')}catch(e){}
+    try{ecu=ascii09(await send('090A',6000),'0A')}catch(e){}
+    if(cal)rows.push(['Calibration ID',cal]);if(cvn)rows.push(['CVN (verifikimi)',cvn]);if(ecu)rows.push(['Emri i modulit',ecu]);
+    S.last={...S.last,car:S.active,date:new Date().toISOString(),ids:{vin:vin.length===17?vin:'',cal,cvn,ecu}};save();
+    $('vin').innerHTML=rows.length?'<div class="scroll"><table>'+rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="num">${esc(v)}</td></tr>`).join('')+'</table></div>':'VIN nuk u lexua (disa vetura nuk e japin përmes OBD).';
+  }catch(e){$('vin').textContent=e.message}
+  if(was)toggleLive()}
 const MODS={'7E0':'Motori','7E1':'Kutia e shpejtësive','7E2':'Moduli 7E2','7E3':'Moduli 7E3','7E4':'Moduli 7E4 (shpesh hibrid/bateri)','7E5':'Moduli 7E5','7E6':'Moduli 7E6','7E7':'Moduli 7E7'};
+const MODS_EXT={};for(let i=0;i<=0x27;i++){const h=(0x700+i).toString(16).toUpperCase();if(!MODS[h])MODS_EXT[h]='Adresa '+h}
 async function scanMods(){
   if(!isCAN){$('mods').innerHTML='<p>Skanimi i moduleve kërkon veturë me protokoll CAN.</p>';return}
   const was=await pause();const res=[];$('bScan').disabled=true;
-  try{for(const h of Object.keys(MODS)){
-      $('mods').innerHTML=`<p class="mute">Duke pyetur ${esc(MODS[h])}…</p>`;
+  const addrs=$('extScan').checked?{...MODS,...MODS_EXT}:MODS;
+  try{for(const h of Object.keys(addrs)){
+      $('mods').innerHTML=`<p class="mute">Duke pyetur ${esc(addrs[h])}…</p>`;
       await send('ATSH'+h);let r='';
       try{r=await send('1902FF',3000)}catch(e){continue}
       const flat=r.replace(/\s/g,'').toUpperCase();
@@ -410,7 +445,7 @@ async function scanMods(){
       if(flat.includes('5902'))list=parseUDS(r);
       else{try{list=parseDTC(await send('03',3000),'43').map(c=>({code:c,st:'aktiv'}))}catch(e){list=[]}}
       const ids={};for(const [k,did] of [['pn','F187'],['sw','F189'],['hw','F191']]){try{const v=parseDID(await send('22'+did,2500),did);if(v)ids[k]=v}catch(e){}}
-      res.push({h,name:MODS[h],list,ids});
+      res.push({h,name:addrs[h],list,ids});
     }}
   finally{try{await send('ATSH7DF')}catch(e){}$('bScan').disabled=false}
   S.last={...S.last,car:S.active,date:new Date().toISOString(),mods:res};save();
@@ -431,6 +466,69 @@ const readyHTML=r=>r?`<p>Drita Check Engine: <b style="color:${r.mil?'var(--red)
 async function readReady(){const was=await pause();
   try{const r=parseReady(bytesFor(await send('0101'),'01'));S.last={...S.last,car:S.active,ready:r};save();$('ready').innerHTML=readyHTML(r)}
   catch(e){$('ready').innerHTML='<p>'+esc(e.message)+'</p>'}
+  if(was)toggleLive()}
+
+// ---------- të gjithë sensorët (Mode 01) ----------
+const PIDS={
+ '04':['Ngarkesa e llogaritur','%',b=>b[0]*100/255],'05':['Temp. e ftohësit','°C',b=>b[0]-40],
+ '06':['Fuel trim i shkurtër B1','%',b=>(b[0]-128)*100/128],'07':['Fuel trim i gjatë B1','%',b=>(b[0]-128)*100/128],
+ '08':['Fuel trim i shkurtër B2','%',b=>(b[0]-128)*100/128],'09':['Fuel trim i gjatë B2','%',b=>(b[0]-128)*100/128],
+ '0A':['Presioni i karburantit','kPa',b=>b[0]*3],'0B':['Presioni i kolektorit (MAP)','kPa',b=>b[0]],
+ '0C':['Rrotullimet','rpm',b=>(b[0]*256+b[1])/4],'0D':['Shpejtësia','km/h',b=>b[0]],
+ '0E':['Avancimi i ndezjes','°',b=>b[0]/2-64],'0F':['Temp. e ajrit hyrës','°C',b=>b[0]-40],
+ '10':['Rrjedha e ajrit (MAF)','g/s',b=>(b[0]*256+b[1])/100],'11':['Pozicioni i gazit','%',b=>b[0]*100/255],
+ '14':['Sensori O2 B1S1','V',b=>b[0]/200],'15':['Sensori O2 B1S2','V',b=>b[0]/200],
+ '18':['Sensori O2 B2S1','V',b=>b[0]/200],'19':['Sensori O2 B2S2','V',b=>b[0]/200],
+ '1F':['Koha nga ndezja','s',b=>b[0]*256+b[1]],'21':['Distanca me MIL ndezur','km',b=>b[0]*256+b[1]],
+ '22':['Presioni rail (relativ)','kPa',b=>(b[0]*256+b[1])*0.079],'23':['Presioni rail','kPa',b=>(b[0]*256+b[1])*10],
+ '2C':['EGR i komanduar','%',b=>b[0]*100/255],'2D':['Gabimi EGR','%',b=>(b[0]-128)*100/128],
+ '2F':['Niveli i karburantit','%',b=>b[0]*100/255],'31':['Distanca nga fshirja','km',b=>b[0]*256+b[1]],
+ '33':['Presioni barometrik','kPa',b=>b[0]],'3C':['Temp. katalizatori B1S1','°C',b=>(b[0]*256+b[1])/10-40],
+ '42':['Tensioni i modulit','V',b=>(b[0]*256+b[1])/1000],'43':['Ngarkesa absolute','%',b=>(b[0]*256+b[1])*100/255],
+ '44':['Raporti i ekuivalencës (λ)','',b=>(b[0]*256+b[1])*2/65536],'45':['Pozicioni rel. i gazit','%',b=>b[0]*100/255],
+ '46':['Temp. e mjedisit','°C',b=>b[0]-40],'47':['Gazi absolut B','%',b=>b[0]*100/255],
+ '49':['Pedali i gazit D','%',b=>b[0]*100/255],'4A':['Pedali i gazit E','%',b=>b[0]*100/255],
+ '4C':['Gazi i komanduar','%',b=>b[0]*100/255],'4D':['Koha me MIL','min',b=>b[0]*256+b[1]],
+ '4E':['Koha nga fshirja','min',b=>b[0]*256+b[1]],'5C':['Temp. e vajit','°C',b=>b[0]-40],
+ '5E':['Rrjedha e karburantit','L/h',b=>(b[0]*256+b[1])/20]};
+async function supportedPIDs(){const sup=new Set();
+  for(const base of [0,0x20,0x40]){const pid=base.toString(16).padStart(2,'0').toUpperCase();let b;try{b=bytesFor(await send('01'+pid),pid)}catch(e){break}
+    if(!b||b.length<4)break;const mask=(b[0]*16777216)+(b[1]*65536)+(b[2]*256)+b[3];
+    for(let i=0;i<32;i++)if(mask&Math.pow(2,31-i))sup.add((base+i+1).toString(16).padStart(2,'0').toUpperCase());
+    if(!(mask&1))break}
+  return sup}
+async function readSensors(){const was=await pause();$('senMsg').textContent='Duke zbuluar sensorët…';
+  try{const sup=await supportedPIDs();const want=Object.keys(PIDS).filter(p=>sup.has(p));
+    if(!want.length){$('senTab').innerHTML='<tr><td class="mute">Nuk u lexuan sensorë. A është kontakti i ndezur?</td></tr>';$('senMsg').textContent='';if(was)toggleLive();return}
+    const rows=[];for(const p of want){const [l,u,f]=PIDS[p];let v=null;try{const b=bytesFor(await send('01'+p),p);if(b&&b.length)v=f(b)}catch(e){}
+      rows.push(`<tr><td>${esc(l)}</td><td class="num" style="text-align:right">${v==null?'—':(Math.abs(v)<10?v.toFixed(2):Math.round(v))}</td><td class="mute">${esc(u)}</td></tr>`);$('senMsg').textContent=`${rows.length}/${want.length}`}
+    $('senTab').innerHTML='<tr><th>Sensori</th><th style="text-align:right">Vlera</th><th></th></tr>'+rows.join('');
+    $('senMsg').textContent=`${want.length} sensorë të mbështetur.`;S.last={...S.last,car:S.active,date:new Date().toISOString(),sensors:want.length};save();
+  }catch(e){$('senTab').innerHTML='<tr><td>'+esc(e.message)+'</td></tr>';$('senMsg').textContent=''}
+  if(was)toggleLive()}
+// ---------- Freeze frame (Mode 02) ----------
+function mode02(r,pid){for(const f of joinFrames(r)){const i=f.indexOf('42'+pid+'00');if(i>=0)return (f.slice(i+6).match(/../g)||[]).map(x=>parseInt(x,16))}return null}
+async function readFreeze(){const was=await pause();$('freeze').innerHTML='<p class="mute">Duke lexuar freeze frame…</p>';
+  try{let dtc='';const d=mode02(await send('0202',6000),'02');if(d&&d.length>=2&&(d[0]||d[1]))dtc=decode((d[0]*256+d[1]).toString(16).padStart(4,'0').toUpperCase());
+    const show=['0C','0D','05','0B','04','10','11','0F','06','07'];const rows=[];
+    for(const p of show){if(!PIDS[p])continue;const b=mode02(await send('02'+p+'00',4000),p);if(b&&b.length){const [l,u,f]=PIDS[p];const v=f(b);rows.push(`<tr><td>${esc(l)}</td><td class="num" style="text-align:right">${Math.abs(v)<10?v.toFixed(2):Math.round(v)}</td><td class="mute">${esc(u)}</td></tr>`)}}
+    $('freeze').innerHTML=(dtc?`<p>Defekti që e shkaktoi: <b class="num">${esc(dtc)}</b></p>`:'')+(rows.length?'<div class="scroll"><table><tr><th>Parametri</th><th style="text-align:right">Vlera</th><th></th></tr>'+rows.join('')+'</table></div>':'<p class="mute">Nuk ka freeze frame të ruajtur (nuk ka defekt aktiv).</p>');
+  }catch(e){$('freeze').innerHTML='<p>'+esc(e.message)+'</p>'}
+  if(was)toggleLive()}
+// ---------- Mode 06 ----------
+const s16=n=>n>32767?n-65536:n;
+async function readMode06(){const was=await pause();$('mode6').innerHTML='<p class="mute">Duke lexuar testet…</p>';
+  try{const mids=new Set();for(const base of ['00','20','40','60','80','A0']){let b;try{b=bytesFor(await send('06'+base),base)}catch(e){break}
+      if(!b||b.length<4)break;const bb=parseInt(base,16),mask=(b[0]*16777216)+(b[1]*65536)+(b[2]*256)+b[3];
+      for(let i=0;i<32;i++)if(mask&Math.pow(2,31-i))mids.add((bb+i+1).toString(16).padStart(2,'0').toUpperCase());if(!(mask&1))break}
+    if(!mids.size){$('mode6').innerHTML='<p class="mute">Vetura nuk ktheu teste Mode 06.</p>';if(was)toggleLive();return}
+    const rows=[];
+    for(const mid of mids){let r;try{r=await send('06'+mid,4000)}catch(e){continue}
+      for(const fr of joinFrames(r)){let i=fr.indexOf('46'+mid);if(i<0)continue;let d=fr.slice(i+4);
+        while(d.length>=10){const tid=d.slice(0,2),val=s16(parseInt(d.slice(4,8),16)),min=s16(parseInt(d.slice(8,12),16)),max=s16(parseInt(d.slice(12,16),16));
+          const ok=val>=min&&val<=max;rows.push(`<tr><td class="num">${esc(mid)}·${esc(tid)}</td><td class="num" style="text-align:right">${val}</td><td class="num mute" style="text-align:right">${min} … ${max}</td><td><span class="pill ${ok?'ok':'soon'}">${ok?'PASS':'FAIL'}</span></td></tr>`);d=d.slice(18)}}}
+    $('mode6').innerHTML=rows.length?'<div class="scroll"><table><tr><th>Test (MID·TID)</th><th style="text-align:right">Vlera</th><th style="text-align:right">Min … Maks</th><th></th></tr>'+rows.join('')+'</table></div><p class="mute">PASS = vlera brenda pragut. Njësitë janë sipas standardit dhe mund të jenë të papërpunuara.</p>':'<p class="mute">Pa rezultate testesh.</p>';
+  }catch(e){$('mode6').innerHTML='<p>'+esc(e.message)+'</p>'}
   if(was)toggleLive()}
 
 // ---------- trips ----------
@@ -529,11 +627,12 @@ $('fImport').onchange=async e=>{const f=e.target.files[0];if(!f)return;
 // ---------- wire ----------
 $('bConn').onclick=()=>connected?dev.gatt.disconnect():connect();
 $('bLive').onclick=toggleLive;$('bRead').onclick=readDTC;$('bVin').onclick=readVIN;$('bScan').onclick=scanMods;$('bReady').onclick=readReady;
+$('bSensors').onclick=readSensors;$('bFreeze').onclick=readFreeze;$('bMode6').onclick=readMode06;
 $('bClr').onclick=()=>{$('confirm').style.display='block'};$('bNo').onclick=()=>{$('confirm').style.display='none'};$('bYes').onclick=clearDTC;
 $('fCmd').onsubmit=async e=>{e.preventDefault();const c=$('iCmd').value.trim().toUpperCase();if(!c)return;$('iCmd').value='';log(c,'>');try{log((await send(c,8000)).trim())}catch(err){log(String(err),'!')}};
 if(!navigator.bluetooth)$('warn').style.display='block';
 renderCarSel();
-window.__t={parseDID,parseDTC,parseUDS,parseReady,bytesFor,setCAN:v=>isCAN=v};
+window.__t={parseDID,parseDTC,parseUDS,parseReady,bytesFor,mode02,supportedPIDs,PIDS,ascii09,hex09,setCAN:v=>isCAN=v};
 }
 </script>
 </body>

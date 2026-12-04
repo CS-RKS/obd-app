@@ -1,7 +1,7 @@
 # Auto Diagnostika
 
 Aplikacion web OBD-II për iPhone/iPad (hapet në Bluefy), për adapter ELM327 BLE.
-Panel live, defekte, skanim modulesh, udhëtime, shpenzime, servis, raport, garazh.
+Panel live, **Sensorë** (të gjithë PID-të e mbështetur me zbulim automatik), defekte, **Freeze frame**, **Mode 06** (teste me PASS/FAIL), VIN + Calibration ID/CVN/emri i modulit, skanim modulesh me opsion **të zgjeruar**, identifikues UDS (F187/F189/F191), udhëtime, shpenzime, servis, raport, garazh.
 
 ## Krahasimi i konfigurimeve (`config.html`)
 
