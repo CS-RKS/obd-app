@@ -209,7 +209,7 @@ label{display:block;font-size:14px;color:var(--mute)}
   <div class="card">
     <h2>Krahasimi i konfigurimeve</h2>
     <p class="mute" style="margin-top:0">Audi/VW dhe Mercedes-Benz: krahaso skanime e raporte para dhe pas konvertimit Kore → EU, me raport për servisin.</p>
-    <a class="btn" href="config.html">Hap mjetin e krahasimit →</a>
+    <div class="row"><a class="btn" href="config.html">Hap mjetin e krahasimit →</a><a class="btn" href="mercedes.html">Mercedes → Diagnostikë &amp; MBUX</a></div>
   </div>
   <div class="card">
     <h2>Kopja rezervë</h2>
@@ -409,13 +409,18 @@ async function scanMods(){
       let list;
       if(flat.includes('5902'))list=parseUDS(r);
       else{try{list=parseDTC(await send('03',3000),'43').map(c=>({code:c,st:'aktiv'}))}catch(e){list=[]}}
-      res.push({h,name:MODS[h],list});
+      const ids={};for(const [k,did] of [['pn','F187'],['sw','F189'],['hw','F191']]){try{const v=parseDID(await send('22'+did,2500),did);if(v)ids[k]=v}catch(e){}}
+      res.push({h,name:MODS[h],list,ids});
     }}
   finally{try{await send('ATSH7DF')}catch(e){}$('bScan').disabled=false}
   S.last={...S.last,car:S.active,date:new Date().toISOString(),mods:res};save();
-  $('mods').innerHTML=res.length?res.map(m=>`<div style="margin-top:10px"><b>${esc(m.name)}</b> <span class="mute">(${esc(m.h)})</span> ${m.list.length?`<span class="pill bad">${m.list.length} defekte</span>`:'<span class="pill ok">OK</span>'}${m.list.map(d=>dtcRow(d.code,d.st)).join('')}</div>`).join(''):'<p>Asnjë modul nuk u përgjigj.</p>';
+  $('mods').innerHTML=res.length?res.map(m=>`<div style="margin-top:10px"><b>${esc(m.name)}</b> <span class="mute">(${esc(m.h)})</span> ${m.list.length?`<span class="pill bad">${m.list.length} defekte</span>`:'<span class="pill ok">OK</span>'}${m.ids&&Object.keys(m.ids).length?`<div class="mute">${m.ids.pn?'PN '+esc(m.ids.pn)+' · ':''}${m.ids.sw?'SW '+esc(m.ids.sw)+' · ':''}${m.ids.hw?'HW '+esc(m.ids.hw):''}</div>`:''}${m.list.map(d=>dtcRow(d.code,d.st)).join('')}</div>`).join('')+(isMB(car().name)?`<p><a class="btn" href="mercedes.html?car=${encodeURIComponent(S.active)}&tab=imp">Analizo te Mercedes → Diagnostikë &amp; MBUX</a></p>`:''):'<p>Asnjë modul nuk u përgjigj.</p>';
   if(was)toggleLive();
 }
+// UDS ReadDataByIdentifier (vetëm lexim): 62 + DID + të dhëna ASCII
+function parseDID(r,did){for(const f of joinFrames(r)){const i=f.indexOf('62'+did);if(i<0)continue;
+  const t=(f.slice(i+6).match(/../g)||[]).map(x=>parseInt(x,16)).filter(c=>c>31&&c<127).map(c=>String.fromCharCode(c)).join('').trim();if(t)return t}return ''}
+const isMB=n=>/mercedes|benz|\bgla\b|\bmb\b/i.test(n||'');
 function parseReady(b){if(!b||b.length<4)return null;const [A,B,C,D]=b,diesel=!!(B&8),list=[];
   [['Mosndezja',0],['Sistemi i karburantit',1],['Komponentët',2]].forEach(([l,i])=>{if(B&(1<<i))list.push([l,!(B&(1<<(i+4)))])});
   const sp=['Katalizatori','Katalizatori i ngrohur','Sistemi EVAP','Ajri sekondar',null,'Sensori i oksigjenit','Ngrohësi i sensorit O2','Sistemi EGR'];
@@ -504,7 +509,7 @@ $('bCopy').onclick=async()=>{const {c,L,yr,exp,rem}=reportData();
 // ---------- garage ----------
 function fillCar(c){$('cId').value=c?c.id:'';$('cName').value=c?c.name:'';$('cVin').value=c?c.vin:'';$('cFuel').value=c?c.fuel:'b';$('cKm').value=c?c.km:'';$('cPrice').value=c?c.price:'1.45';$('carFormT').textContent=c?'Ndrysho veturën':'Shto veturë'}
 function renderCars(){
-  $('cars').innerHTML=S.cars.map(c=>`<div class="item"><div class="grow"><b>${esc(c.name)}</b> ${c.id===S.active?'<span class="pill ok">aktive</span>':''}<br><span class="mute">${c.vin?esc(c.vin)+' · ':''}${esc(c.km||0)} km · ${c.fuel==='d'?'Naftë':'Benzinë'}</span></div><button class="x" data-edit="${esc(c.id)}">Ndrysho</button>${S.cars.length>1?`<button class="x" data-delcar="${esc(c.id)}">Fshi</button>`:''}</div>`).join('');
+  $('cars').innerHTML=S.cars.map(c=>`<div class="item"><div class="grow"><b>${esc(c.name)}</b> ${c.id===S.active?'<span class="pill ok">aktive</span>':''}<br><span class="mute">${c.vin?esc(c.vin)+' · ':''}${esc(c.km||0)} km · ${c.fuel==='d'?'Naftë':'Benzinë'}</span></div>${isMB(c.name)?`<a class="btn x" href="mercedes.html?car=${encodeURIComponent(c.id)}">Diagnostikë &amp; MBUX</a>`:''}<button class="x" data-edit="${esc(c.id)}">Ndrysho</button>${S.cars.length>1?`<button class="x" data-delcar="${esc(c.id)}">Fshi</button>`:''}</div>`).join('');
   if(!$('cId').value)fillCar(car());
 }
 $('cars').onclick=e=>{const ed=e.target.dataset.edit,dl=e.target.dataset.delcar;
@@ -528,7 +533,7 @@ $('bClr').onclick=()=>{$('confirm').style.display='block'};$('bNo').onclick=()=>
 $('fCmd').onsubmit=async e=>{e.preventDefault();const c=$('iCmd').value.trim().toUpperCase();if(!c)return;$('iCmd').value='';log(c,'>');try{log((await send(c,8000)).trim())}catch(err){log(String(err),'!')}};
 if(!navigator.bluetooth)$('warn').style.display='block';
 renderCarSel();
-window.__t={parseDTC,parseUDS,parseReady,bytesFor,setCAN:v=>isCAN=v};
+window.__t={parseDID,parseDTC,parseUDS,parseReady,bytesFor,setCAN:v=>isCAN=v};
 }
 </script>
 </body>

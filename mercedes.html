@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mercedes Diagnostikë MBUX</title>
+<style>
+/* VOICE: workshop record, precise and calm. IDEA: a service technician's ECU identification sheet.
+   PICTURE: the ECU list with versions is the working surface; MBUX sheet as a one-screen summary.
+   COLOUR: white/graphite, Mercedes-like silver-blue accent, green = read from car, blue = imported, amber = manual, grey = unknown.
+   TYPE: system UI, monospace for IDs. LAYOUT: tabs, one column, tables scroll on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0f1216);--card:light-dark(#fff,#181c22);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#5b6370,#9aa3af);--line:light-dark(#dde1e6,#2a3039);--acc:#1d6fd6;--grn:#15803d;--blue:#1d4ed8;--amb:#b45309;--red:#dc2626}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1120px;margin:0 auto;padding:16px max(3vw,12px) 48px}
+h1{font-size:26px;line-height:1.1;margin:0}h2{font-size:19px;margin:0 0 10px}h3{font-size:16px;margin:14px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+.mute{color:var(--mute);font-size:14px}.v,code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+button,.btn{font:600 15px system-ui,sans-serif;min-height:42px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.x{min-height:32px;padding:0 9px;font-size:13px}
+input,select,textarea{font:16px system-ui,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;min-height:150px}
+label{display:block;font-size:13px;color:var(--mute);margin-bottom:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}@media(max-width:780px){.two{grid-template-columns:1fr}}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
+tr.sel{background:light-dark(#eef4fd,#1b2533)}tr.clk{cursor:pointer}
+.pill{font-size:12px;padding:2px 8px;border-radius:99px;font-weight:600;white-space:nowrap}
+.st-car{background:#15803d1f;color:var(--grn)}.st-imp{background:#1d4ed81f;color:var(--blue)}.st-man{background:#b453091f;color:var(--amb)}.st-unk{background:#6b72801f;color:var(--mute)}
+.ok{background:#15803d1f;color:var(--grn)}.warn{background:#b453091f;color:var(--amb)}.bad{background:#dc26261f;color:var(--red)}
+nav{display:flex;gap:4px;overflow-x:auto;margin-top:12px;border-bottom:1px solid var(--line)}
+nav button{border:0;border-radius:0;background:none;color:var(--mute);min-height:44px;flex:none}nav button.on{color:var(--acc);box-shadow:inset 0 -3px 0 var(--acc)}
+.tab{display:none}.tab.on{display:block}
+.note{border-left:4px solid var(--amb);padding:8px 12px;background:#b4530912;border-radius:6px}
+.info{border-left:4px solid var(--acc);padding:8px 12px;background:#1d6fd612;border-radius:6px}
+pre{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:360px;overflow:auto;margin:0}
+.fld{display:grid;grid-template-columns:minmax(120px,170px) minmax(0,1fr);gap:8px;padding:8px 0;border-bottom:1px solid var(--line);align-items:start}
+.fld .orig{font-size:13px;color:var(--mute)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media(max-width:560px){.fld{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{nav,.noprint{display:none!important}.tab{display:none!important}#t-mbux{display:block!important}.card{border:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="row noprint" style="justify-content:space-between">
+  <div><h1>Mercedes → Diagnostikë &amp; MBUX</h1><div class="mute">Vetëm lexim dhe analizë · të dhënat ruhen në këtë shfletues · <a href="./">← Auto Diagnostika</a> · <a href="config.html">Krahasimi i konfigurimeve</a></div></div>
+  <div class="row"><label for="vehSel" style="margin:0">Vetura</label><select id="vehSel" style="width:auto;max-width:280px"></select><button id="bNewVeh" class="x">Veturë e re</button></div>
+</div>
+<nav id="nav" class="noprint">
+  <button data-t="prof" class="on">Profili</button><button data-t="ecu">Njësitë (ECU)</button><button data-t="imp">Import / Manual</button><button data-t="cmp">Krahasimi</button><button data-t="mbux">MBUX Kore → Evropë</button><button data-t="about">Rreth modulit</button>
+</nav>
+
+<!-- PROFILI -->
+<section id="t-prof" class="tab on">
+  <div class="card">
+    <h2>Profili i veturës</h2>
+    <p class="mute" style="margin-top:0">Ndrysho vlerën dhe shtyp Enter ose dil nga fusha. Vlera origjinale ruhet; korrigjimi shfaqet me datën. Editimi ndryshon vetëm të dhënat në aplikacion, jo veturën.</p>
+    <div id="profFields"></div>
+  </div>
+  <div class="card"><h2>Lidhja me Auto Diagnostika</h2><div id="linkInfo"></div></div>
+</section>
+
+<!-- ECU -->
+<section id="t-ecu" class="tab">
+  <div class="card">
+    <div class="grid">
+      <div><label for="scanSel">Skanimi</label><select id="scanSel"></select></div>
+      <div><label for="q">Kërko</label><input id="q" placeholder="emër, adresë, PN, version, kod"></div>
+      <div><label for="flt">Filtri</label><select id="flt"><option value="">Të gjitha</option><option value="dtc">Me kode gabimesh</option><option value="man">Me korrigjime manuale</option><option value="unk">Me fusha të panjohura</option><option value="mbux">Vetëm MBUX</option></select></div>
+    </div>
+    <div class="row" style="margin-top:8px"><span id="scanMeta" class="mute"></span><button id="bRawScan" class="x">Skanimi origjinal</button><button id="bDelScan" class="x">Fshi skanimin</button></div>
+    <pre id="rawScan" style="display:none;margin-top:8px"></pre>
+  </div>
+  <div class="card"><div class="scroll"><table id="ecuTab"></table></div></div>
+  <div class="card" id="ecuDet" style="display:none"></div>
+</section>
+
+<!-- IMPORT -->
+<section id="t-imp" class="tab">
+  <div class="card">
+    <h2>Importo skanim</h2>
+    <div class="grid">
+      <div><label for="iName">Emri</label><input id="iName" placeholder="p.sh. OBDeleven skanim i plotë"></div>
+      <div><label for="iDate">Data e leximit</label><input id="iDate" type="date"></div>
+      <div><label for="iSrc">Burimi</label><select id="iSrc"><option>OBDeleven</option><option>XENTRY</option><option>Ekrani i MBUX</option><option>Tjetër</option></select></div>
+      <div><label for="iFile">Skedar CSV / JSON / TXT</label><input id="iFile" type="file" accept=".csv,.json,.txt,text/plain,text/csv,application/json"></div>
+    </div>
+    <label for="iRaw" style="margin-top:10px">Ose ngjit tekstin (ruhet i pandryshuar)</label>
+    <textarea id="iRaw" placeholder="Ngjit CSV, JSON ose tekstin e kopjuar nga OBDeleven / XENTRY…"></textarea>
+    <div class="row" style="margin-top:8px"><button id="bImp" class="pri">Importo</button><span id="impMsg" class="mute"></span></div>
+    <details style="margin-top:10px"><summary class="mute" style="cursor:pointer">Formatet e pranuara</summary>
+      <p class="mute">CSV (<code>;</code> ose <code>,</code>) me kokë: <code>moduli;adresa;numri i pjesës;hw;sw;kodi;përshkrimi;statusi</code> (pranohen edhe emrat në anglisht/gjermanisht: module, address, part number, hardware, software, dtc, description). Një rresht për njësi ose për gabim.<br>
+      JSON: <code>{"ecus":[{"name":"…","addr":"…","pn":"…","hw":"…","sw":"…","dtcs":[{"code":"…","desc":"…"}]}]}</code>, ose kopja e eksportuar nga ky modul.<br>
+      Tekst: koka e modulit (p.sh. <code>Head Unit (MBUX)</code> ose <code>5F - …</code>), rreshta <code>Emri: Vlera</code> dhe kode gabimesh.</p></details>
+  </div>
+  <div class="card">
+    <h2>Lexuar nga vetura (Auto Diagnostika)</h2>
+    <p class="mute" style="margin-top:0">Merr skanimin e fundit të moduleve, VIN-in dhe identifikuesit që adapteri ELM327 ka lexuar te Auto Diagnostika në këtë shfletues. Ky adapter arrin vetëm modulet në adresat standarde 7E0–7E7, jo njësinë MBUX.</p>
+    <button id="bFromCar">Importo leximin e fundit nga vetura</button> <span id="carMsg" class="mute"></span>
+  </div>
+  <div class="card">
+    <h2>Futje manuale</h2>
+    <form id="fMan" class="grid">
+      <div><label for="mScan">Në skanimin</label><select id="mScan"></select></div>
+      <div><label for="mName">Emri i njësisë</label><input id="mName" required placeholder="p.sh. Head Unit (MBUX)"></div>
+      <div><label for="mAddr">Adresa / ID</label><input id="mAddr"></div>
+      <div><label for="mPn">Numri i pjesës</label><input id="mPn"></div>
+      <div><label for="mHw">Versioni HW</label><input id="mHw"></div>
+      <div><label for="mSw">Versioni SW</label><input id="mSw"></div>
+      <div><label for="mDtc">Kode gabimesh (ndaji me ;)</label><input id="mDtc" placeholder="B1234-56 përshkrimi; U0100"></div>
+      <div style="align-self:end"><button class="pri">Shto njësinë</button></div>
+    </form>
+    <p class="mute">Pa skanim? Zgjidh “Skanim i ri manual”.</p>
+  </div>
+</section>
+
+<!-- KRAHASIMI -->
+<section id="t-cmp" class="tab">
+  <div class="card">
+    <div class="grid"><div><label for="cA">Skanimi i parë</label><select id="cA"></select></div><div><label for="cB">Skanimi i dytë</label><select id="cB"></select></div></div>
+    <label class="row" style="margin-top:8px;color:var(--ink);font-size:15px"><input id="cOnly" type="checkbox" style="width:auto" checked> Vetëm ndryshimet</label>
+  </div>
+  <div class="card"><div id="cSum" class="row"></div><div class="scroll" style="margin-top:10px"><table id="cTab"></table></div></div>
+</section>
+
+<!-- MBUX -->
+<section id="t-mbux" class="tab">
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">MBUX — Kore → Evropë</h2><div class="row noprint"><button id="bMbTxt">Shkarko raportin</button><button id="bPrint">Printo / PDF</button></div></div>
+    <p class="mute">Rajoni dhe përputhshmëria nuk nxirren nga VIN-i, viti ose emri i modelit. Ato vlejnë vetëm kur lexohen nga njësia ose konfirmohen me dokument.</p>
+    <div class="row noprint"><label for="mbEcu" style="margin:0">Njësia MBUX në skanim</label><select id="mbEcu" style="width:auto;max-width:360px"></select></div>
+    <div id="mbVerdict" style="margin-top:12px"></div>
+  </div>
+  <div class="card"><h2>Të dhënat e njësisë</h2><div id="mbFields"></div></div>
+  <div class="card"><h2>Çka mungon / çka duhet verifikuar</h2><div id="mbMissing"></div></div>
+  <div class="card noprint">
+    <h2>Dokumentacioni i përputhshmërisë</h2>
+    <p class="mute" style="margin-top:0">Shto vetëm konfirmime nga dokumentacioni ose servisi për numrin e pjesës + versionin e firmware-it.</p>
+    <form id="fDoc" class="grid">
+      <div><label for="dPn">Numri i pjesës</label><input id="dPn" required></div>
+      <div><label for="dFw">Versioni i firmware-it</label><input id="dFw" required></div>
+      <div><label for="dPkg">Paketa e hartave</label><input id="dPkg" value="Europe"></div>
+      <div><label for="dRes">Rezultati</label><select id="dRes"><option value="po">E përputhshme</option><option value="jo">Jo e përputhshme</option></select></div>
+      <div><label for="dSrc">Burimi</label><input id="dSrc" required placeholder="dokumenti / servisi / data"></div>
+      <div style="align-self:end"><button class="pri">Shto</button></div>
+    </form>
+    <div class="scroll" style="margin-top:10px"><table id="docTab"></table></div>
+  </div>
+</section>
+
+<!-- RRETH -->
+<section id="t-about" class="tab">
+  <div class="card">
+    <h2>Çka lexon realisht ky modul</h2>
+    <ul>
+      <li><b>Adapteri ELM327 BLE</b> (te Auto Diagnostika, në Bluefy): VIN-i, defektet e motorit dhe të moduleve në adresat 7E0–7E7, si dhe identifikuesit standardë UDS (numri i pjesës F187, versioni SW F189, numri HW F191) kur moduli i jep. Njësia MBUX ndodhet pas gateway-it dhe nuk arrihet me këtë adapter.</li>
+      <li><b>OBDeleven</b> nuk ka API publike dhe shfletuesi nuk lidhet me të. Të dhënat e tij merren me import (tekst, CSV, JSON) ose me futje manuale.</li>
+      <li><b>XENTRY</b> dhe <b>ekrani i MBUX</b>: me import ose futje manuale.</li>
+      <li>Moduli nuk ka komanda për kodim, flash, ndryshim rajoni, fshirje gabimesh ose licenca.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>odxtools (mercedes-benz/odxtools)</h2>
+    <p>Biblioteka open source në Python (licencë MIT) që lexon përshkrimet diagnostike ODX/PDX dhe dekodon mesazhet diagnostike në emra shërbimesh dhe parametrash.</p>
+    <p class="note"><b>Nuk aktivizohet tani.</b> Projekti nuk ka skedarë ODX/PDX të autorizuar për njësitë e kësaj veture. Pa to, odxtools nuk ka çfarë të interpretojë. Për më tepër, është bibliotekë Python, ndërsa ky aplikacion punon vetëm në shfletues. Nëse merr skedarë PDX të autorizuar për njësinë e identifikuar (numri i pjesës + versioni), interpretimi mund të shtohet për atë njësi konkrete.</p>
+  </div>
+  <div class="card">
+    <h2>Të dhënat</h2>
+    <div class="row"><button id="bDemo">Shto veturën DEMO (fiktive)</button><button id="bExp">Shkarko kopjen (JSON)</button><label class="btn" for="fImp" style="margin:0">Ngarko kopjen</label><input id="fImp" type="file" accept=".json" hidden><button id="bDelVeh">Fshi veturën aktive</button></div>
+    <div id="dataMsg" class="mute" style="margin-top:8px"></div>
+  </div>
+</section>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtD=s=>s?s.slice(0,10).split('-').reverse().join('.'):'';
+const norm=s=>String(s||'').replace(/\s+/g,'').toUpperCase();
+const KEY='mbdiag1',AD='autodiag1';
+const ST={car:'Lexuar nga vetura',imp:'Importuar',man:'Futur manualisht',unk:'E panjohur'};
+const STC={car:'st-car',imp:'st-imp',man:'st-man',unk:'st-unk'};
+
+// ---------- field model: {orig:{val,src,st,date}|null, man:{val,date}|null} ----------
+const F=(val,src,st,date)=>({orig:val===''||val==null?null:{val:String(val),src,st,date:date||today()},man:null});
+const eff=f=>f?(f.man&&f.man.val!==''?f.man.val:(f.orig?f.orig.val:'')):'';
+const stOf=f=>!f?'unk':(f.man&&f.man.val!=='')?'man':f.orig?f.orig.st:'unk';
+const srcOf=f=>!f?'':(f.man&&f.man.val!=='')?'korrigjim manual · '+fmtD(f.man.date):f.orig?f.orig.src:'';
+const pill=f=>`<span class="pill ${STC[stOf(f)]}">${ST[stOf(f)]}</span>`;
+function setMan(f,val){val=val.trim();if(!f.orig&&!val){f.man=null;return}if(f.orig&&val===f.orig.val){f.man=null;return}f.man={val,date:new Date().toISOString()}}
+
+// ---------- store ----------
+const PROF=[['model','Modeli'],['year','Viti (sipas aplikacionit)'],['engine','Motori'],['market','Tregu i origjinës'],['vin','VIN'],['notes','Shënime']];
+const MBF=[['gen','Gjenerata e njësisë'],['fw','Versioni i firmware-it'],['map','Versioni i hartave'],['region','Rajoni i navigimit (i raportuar)'],['lic','Statusi i licencës']];
+const newVeh=(title)=>({id:uid(),carId:'',prof:Object.fromEntries(PROF.map(([k])=>[k,{orig:null,man:null}])),mbux:Object.fromEntries(MBF.map(([k])=>[k,{orig:null,man:null}])),mbEcu:'',scans:[],docs:[],cmp:{a:'',b:''},active:'',tag:'',title});
+let D=null;try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!D||!Array.isArray(D.veh))D={veh:[],active:''};
+function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}}
+let V=null;const useVeh=id=>{V=D.veh.find(v=>v.id===id)||D.veh[0];D.active=V?V.id:''};
+function readAD(){try{return JSON.parse(localStorage.getItem(AD))}catch(e){return null}}
+
+// ---------- parsing ----------
+const KEYS={name:/^(module|moduli|modul|ecu|control unit|steuerger[aä]t|njësia|unit|system name|name|emri)$/i,addr:/^(address|adresa|addr|id|can id|diag(nostic)? address)$/i,
+ pn:/^(part number|part no\.?|mb number|teilenummer|numri i pjes[eë]s|pn|hardware part number)$/i,hw:/^(hardware( version)?|hw( version)?|versioni hw|hardware number)$/i,
+ sw:/^(software( version)?|sw( version)?|versioni sw|firmware( version)?|software number)$/i,dtc:/^(dtc|code|kodi|fault|fault code|fehlercode|gabimi)$/i,desc:/^(description|p[eë]rshkrimi|beschreibung|text)$/i,stat:/^(status|statusi)$/i,
+ map:/^(map version|kartenversion|navigation database|versioni i hartave)$/i,region:/^(region|rajoni|navigation region|country variant|l[aä]ndervariante|market)$/i,lic:/^(license|licence|licenca|license status|statusi i licenc[eë]s|navigation activation)$/i,gen:/^(generation|gjenerata|head unit generation|ntg)$/i,
+ vin:/^(vin|fin)$/i,model:/^(model|modeli|vehicle)$/i,year:/^(year|viti|model year|production date)$/i,engine:/^(engine|motori)$/i};
+const kOf=h=>{h=h.trim();for(const [k,r] of Object.entries(KEYS))if(r.test(h))return k;return ''};
+const DTC=/^([PCBU][0-9A-F]{4}(?:[-\s]?[0-9A-F]{2})?)$/i;
+const isMbux=n=>/mbux|head ?unit|\bhu\b|multimedia|ntg|infotainment|kopfeinheit/i.test(n||'');
+function mkEcu(name,addr,st,src,date){return {id:uid(),name:F(name,src,st,date),addr:F(addr,src,st,date),pn:F('',src,st,date),hw:F('',src,st,date),sw:F('',src,st,date),dtcs:[],extra:{},raw:[]}}
+function splitCSV(line,sep){const o=[];let c='',q=false;for(let i=0;i<line.length;i++){const ch=line[i];if(q){if(ch==='"'){if(line[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===sep){o.push(c);c=''}else c+=ch}o.push(c);return o.map(s=>s.trim())}
+function parseCSV(text,st,src,date){const L=text.split(/\r?\n/).filter(l=>l.trim());if(L.length<2)return null;
+  const sep=L[0].split(';').length>=L[0].split(',').length?';':',';const H=splitCSV(L[0],sep).map(kOf);if(!H.includes('name')&&!H.includes('addr'))return null;
+  const ecus=new Map(),veh={};
+  for(const l of L.slice(1)){const c=splitCSV(l,sep),o={};H.forEach((k,i)=>{if(k&&c[i]!==undefined&&c[i]!=='')o[k]=c[i]});
+    ['vin','model','year','engine'].forEach(k=>{if(o[k])veh[k]=o[k]});
+    const key=(o.addr||'')+'|'+(o.name||'');if(key==='|')continue;
+    if(!ecus.has(key))ecus.set(key,mkEcu(o.name||'',o.addr||'',st,src,date));const e=ecus.get(key);e.raw.push(l);
+    for(const k of ['pn','hw','sw'])if(o[k]&&!e[k].orig)e[k]=F(o[k],src,st,date);
+    for(const k of ['map','region','lic','gen'])if(o[k])e.extra[k]=o[k];
+    if(o.dtc)e.dtcs.push({code:o.dtc.toUpperCase(),desc:o.desc||'',stat:o.stat||'',st,src})}
+  return {ecus:[...ecus.values()],veh,unparsed:[]}}
+function parseJSON(text,st,src,date){let j;try{j=JSON.parse(text)}catch(e){return null}
+  if(j&&Array.isArray(j.veh))return {backup:j};
+  const arr=Array.isArray(j)?j:Array.isArray(j.ecus)?j.ecus:Array.isArray(j.modules)?j.modules:null;if(!arr)return null;
+  const ecus=arr.map(o=>{const g=k=>o[k]??o[{name:'module',addr:'address',pn:'partNumber',hw:'hardware',sw:'software'}[k]]??'';
+    const e=mkEcu(typeof g('name')==='object'?eff(g('name')):g('name'),typeof g('addr')==='object'?eff(g('addr')):g('addr'),st,src,date);
+    for(const k of ['pn','hw','sw']){const v=g(k);const s=typeof v==='object'&&v?eff(v):v;if(s)e[k]=F(s,src,st,date)}
+    for(const k of ['map','region','lic','gen'])if(o[k])e.extra[k]=String(o[k]);
+    e.dtcs=(o.dtcs||o.faults||[]).map(d=>typeof d==='string'?{code:d.toUpperCase(),desc:'',stat:'',st,src}:{code:String(d.code||'').toUpperCase(),desc:d.desc||d.description||'',stat:d.stat||d.status||'',st,src});
+    e.raw=[JSON.stringify(o)];return e});
+  return {ecus,veh:j.vehicle||{},unparsed:[]}}
+function parseText(text,st,src,date){const ecus=[],veh={},unparsed=[];let cur=null;
+  for(const raw of text.split(/\r?\n/)){const t=raw.trim();if(!t)continue;
+    let m=t.match(/^([0-9A-F]{2,4})\s*[-–—|]\s*([A-Za-zÀ-ž].*)$/i);
+    if(!m&&!/[:=\t;]/.test(t)&&!DTC.test(t.split(/\s/)[0])&&/^[A-Za-zÀ-ž][\wÀ-ž ()/&.+-]{2,60}$/.test(t)&&!/^(info|faults|gabimet|status)$/i.test(t))m=[t,'',t];
+    if(m){cur=mkEcu(m[2].trim(),m[1],st,src,date);cur.raw.push(t);ecus.push(cur);continue}
+    m=t.match(/^([^:=\t;]{1,60}?)\s*(?::|=|\t|;)\s*(.*)$/);
+    if(m){const k=kOf(m[1]),v=m[2].trim();
+      if(DTC.test(m[1].trim())){if(!cur){cur=mkEcu('(pa modul)','',st,src,date);ecus.push(cur)}cur.dtcs.push({code:m[1].trim().toUpperCase(),desc:v,stat:'',st,src});cur.raw.push(t);continue}
+      if(['vin','model','year','engine'].includes(k)&&!cur){veh[k]=v;continue}
+      if(!cur){cur=mkEcu('(pa modul)','',st,src,date);ecus.push(cur)}cur.raw.push(t);
+      if(k==='name'){if(!cur.name.orig)cur.name=F(v,src,st,date)}else if(k==='addr'){cur.addr=F(v,src,st,date)}
+      else if(['pn','hw','sw'].includes(k)){if(!cur[k].orig)cur[k]=F(v,src,st,date)}else if(['map','region','lic','gen'].includes(k))cur.extra[k]=v;else if(k==='vin')veh.vin=v;else cur.extra[m[1].trim()]=v;continue}
+    m=t.match(/^([PCBU][0-9A-F]{4}(?:[-\s]?[0-9A-F]{2})?)\b\s*[-–—]?\s*(.*)$/i);
+    if(m){if(!cur){cur=mkEcu('(pa modul)','',st,src,date);ecus.push(cur)}cur.dtcs.push({code:m[1].toUpperCase().replace(/\s/,'-'),desc:m[2].trim(),stat:'',st,src});cur.raw.push(t);continue}
+    unparsed.push(t)}
+  return {ecus,veh,unparsed}}
+const hasData=e=>eff(e.pn)||eff(e.hw)||eff(e.sw)||eff(e.addr)||e.dtcs.length||Object.keys(e.extra).length;
+function parseAny(text,st,src,date,fname){const r=parseAny0(text,st,src,date,fname);if(r.ecus)r.ecus=r.ecus.filter(hasData);return r}
+function parseAny0(text,st,src,date,fname){const t=text.trim();
+  if(/\.json$/i.test(fname||'')||/^[\[{]/.test(t)){const r=parseJSON(t,st,src,date);if(r)return r}
+  if(/\.csv$/i.test(fname||'')||/^[^\n]*[;,][^\n]*\n/.test(t)){const r=parseCSV(t,st,src,date);if(r)return r}
+  return parseText(t,st,src,date)}
+
+// ---------- scans ----------
+function addScan(name,date,src,raw,parsed){const s={id:uid(),name,date,src,raw,ecus:parsed.ecus,unparsed:parsed.unparsed||[],created:new Date().toISOString()};
+  V.scans.push(s);V.scans.sort((a,b)=>(a.date||'').localeCompare(b.date||''));V.active=s.id;
+  if(!V.cmp.a)V.cmp.a=s.id;else if(V.cmp.a!==s.id)V.cmp.b=s.id;
+  for(const [k,v] of Object.entries(parsed.veh||{})){const f=V.prof[k];if(f&&!f.orig&&v)V.prof[k]=F(v,`${src} · ${name}`,parsed.st||'imp',date)}
+  const mb=s.ecus.find(e=>isMbux(eff(e.name)));if(mb&&!V.mbEcu)V.mbEcu=eff(mb.addr)+'|'+eff(mb.name);
+  save();return s}
+const scanById=id=>V.scans.find(s=>s.id===id);
+let fName='',fText='';
+$('iFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;fText=await f.text();fName=f.name;$('iRaw').value=fText;if(!$('iName').value)$('iName').value=f.name.replace(/\.\w+$/,'')};
+$('bImp').onclick=()=>{const raw=$('iRaw').value;if(!raw.trim()){$('impMsg').textContent='Ngjit tekst ose zgjidh skedar.';return}
+  const date=$('iDate').value||today(),src=$('iSrc').value,name=$('iName').value.trim()||`${src} ${fmtD(date)}`;
+  const p=parseAny(raw,'imp',src,date,fName&&raw===fText?fName:'');
+  if(p.backup){importBackup(p.backup);$('impMsg').textContent='Kopja rezervë u ngarkua.';return}
+  const s=addScan(name,date,src+(fName&&raw===fText?' · '+fName:''),raw,p);
+  $('impMsg').textContent=`U importua: ${s.ecus.length} njësi, ${s.ecus.reduce((a,e)=>a+e.dtcs.length,0)} kode gabimesh${s.unparsed.length?`, ${s.unparsed.length} rreshta të palexuar`:''}.`;
+  $('iRaw').value='';$('iName').value='';$('iFile').value='';fName='';renderAll();show('ecu')};
+$('bFromCar').onclick=()=>{const A=readAD();if(!A){$('carMsg').textContent='Nuk u gjet asnjë lexim i Auto Diagnostika në këtë shfletues.';return}
+  const car=(A.cars||[]).find(c=>c.id===(V.carId||A.active))||{};const L=A.last||{};
+  if(car.vin&&!V.prof.vin.orig)V.prof.vin=F(car.vin,'Auto Diagnostika – Garazhi / OBD','imp');
+  if(!L.mods||!L.mods.length){save();$('carMsg').textContent='Nuk ka skanim modulesh te Auto Diagnostika. Bëj “Skano modulet” atje, pastaj kthehu.';renderProf();return}
+  const date=(L.date||'').slice(0,10)||today(),src='Auto Diagnostika (ELM327)';
+  const ecus=L.mods.map(m=>{const e=mkEcu(m.name,m.h,'car',src,date);const ids=m.ids||{};
+    if(ids.pn)e.pn=F(ids.pn,src+' · UDS F187','car',date);if(ids.sw)e.sw=F(ids.sw,src+' · UDS F189','car',date);if(ids.hw)e.hw=F(ids.hw,src+' · UDS F191','car',date);
+    e.dtcs=(m.list||[]).map(d=>({code:d.code,desc:'',stat:d.st,st:'car',src}));e.raw=[JSON.stringify(m)];return e});
+  addScan('Lexim nga vetura '+fmtD(date),date,src,JSON.stringify(L.mods,null,1),{ecus,veh:{},unparsed:[]});
+  $('carMsg').textContent=`U importuan ${ecus.length} njësi nga vetura.`;renderAll();show('ecu')};
+$('fMan').onsubmit=e=>{e.preventDefault();let s=scanById($('mScan').value);
+  if(!s)s=addScan('Skanim manual '+fmtD(today()),today(),'futje manuale','',{ecus:[],veh:{},unparsed:[]});
+  const src='futje manuale',d=today(),ec=mkEcu($('mName').value.trim(),$('mAddr').value.trim(),'man',src,d);
+  for(const k of ['pn','hw','sw'])ec[k]=F($('m'+k[0].toUpperCase()+k.slice(1)).value.trim(),src,'man',d);
+  ec.dtcs=$('mDtc').value.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const [c,...r]=x.split(/\s+/);return {code:c.toUpperCase(),desc:r.join(' '),stat:'',st:'man',src}});
+  ec.raw=['(futje manuale)'];s.ecus.push(ec);if(isMbux(eff(ec.name))&&!V.mbEcu)V.mbEcu=eff(ec.addr)+'|'+eff(ec.name);V.active=s.id;save();
+  ['mName','mAddr','mPn','mHw','mSw','mDtc'].forEach(i=>$(i).value='');renderAll();show('ecu')};
+
+// ---------- profile ----------
+function fieldRow(label,f,attrs,multi){const o=f.orig;
+  return `<div class="fld"><div><b>${label}</b><br>${pill(f)}</div><div>${multi?`<textarea ${attrs} style="min-height:70px;font-family:inherit;font-size:15px" placeholder="E panjohur">${esc(eff(f))}</textarea>`:`<input ${attrs} value="${esc(eff(f))}" placeholder="E panjohur">`}
+    <div class="orig">${o?`Origjinali: <span class="v">${esc(o.val)}</span> · ${esc(o.src)} · ${fmtD(o.date)}`:'Pa vlerë origjinale nga skanimi'}${f.man&&f.man.val!==''?` · <b>Korrigjuar më ${fmtD(f.man.date)}</b> <button class="x" data-reset="${attrs.match(/data-p="(\w+)"|data-m="(\w+)"/).slice(1).filter(Boolean)[0]}" data-kind="${attrs.includes('data-p')?'p':'m'}">Kthe origjinalin</button>`:''}</div></div></div>`}
+function renderProf(){$('profFields').innerHTML=PROF.map(([k,l])=>fieldRow(l,V.prof[k],`data-p="${k}"`,k==='notes')).join('');
+  const A=readAD();const cars=(A&&A.cars)||[];
+  $('linkInfo').innerHTML=cars.length?`<div class="row"><label for="carLink" style="margin:0">Vetura në Auto Diagnostika</label><select id="carLink" style="width:auto"><option value="">— pa lidhje —</option>${cars.map(c=>`<option value="${esc(c.id)}"${c.id===V.carId?' selected':''}>${esc(c.name)}</option>`).join('')}</select></div><p class="mute">Lidhja përdoret për të marrë VIN-in dhe leximet e adapterit (te “Import / Manual”).</p>`:'<p class="mute">Auto Diagnostika nuk ka ende vetura në këtë shfletues. Hape aplikacionin nga i njëjti shfletues (p.sh. Bluefy) që të lidhen.</p>';
+  const cl=$('carLink');if(cl)cl.onchange=e=>{V.carId=e.target.value;save()}}
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.dataset.p){setMan(V.prof[t.dataset.p],t.value);save();renderProf();renderVehSel()}
+  if(t.dataset.m){setMan(V.mbux[t.dataset.m],t.value);save();renderMbux()}
+  if(t.dataset.ef){const s=scanById(V.active),ec=s&&s.ecus.find(x=>x.id===t.dataset.eid);if(ec){setMan(ec[t.dataset.ef],t.value);save();renderEcus();openEcu(ec.id)}}});
+document.addEventListener('click',e=>{const t=e.target;if(t.dataset.reset){const f=t.dataset.kind==='p'?V.prof[t.dataset.reset]:V.mbux[t.dataset.reset];f.man=null;save();t.dataset.kind==='p'?renderProf():renderMbux()}});
+
+// ---------- ECU list ----------
+function renderScanSel(){const o=(v,blank)=>(blank?`<option value="">${blank}</option>`:'')+V.scans.map(s=>`<option value="${s.id}"${s.id===v?' selected':''}>${esc(fmtD(s.date))} · ${esc(s.name)}</option>`).join('');
+  $('scanSel').innerHTML=o(V.active,V.scans.length?'':'— pa skanime —');$('mScan').innerHTML=o(V.active,'Skanim i ri manual');$('cA').innerHTML=o(V.cmp.a,'— zgjidh —');$('cB').innerHTML=o(V.cmp.b,'— zgjidh —')}
+$('scanSel').onchange=e=>{V.active=e.target.value;save();$('ecuDet').style.display='none';renderEcus()};
+['q','flt'].forEach(i=>$(i).oninput=renderEcus);
+$('bRawScan').onclick=()=>{const p=$('rawScan');p.style.display=p.style.display==='none'?'block':'none'};
+$('bDelScan').onclick=e=>{const s=scanById(V.active);if(!s)return;if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Konfirmo';return}
+  V.scans=V.scans.filter(x=>x.id!==s.id);V.active=V.scans.length?V.scans[V.scans.length-1].id:'';if(V.cmp.a===s.id)V.cmp.a='';if(V.cmp.b===s.id)V.cmp.b='';save();e.target.textContent='Fshi skanimin';delete e.target.dataset.sure;renderAll()};
+const ecuKey=e=>norm(eff(e.addr))||norm(eff(e.name));
+function renderEcus(){const s=scanById(V.active);
+  if(!s){$('scanMeta').textContent='';$('rawScan').textContent='';$('ecuTab').innerHTML='<tr><td class="mute">Nuk ka skanime. Importo një skanim ose shto njësi me dorë te “Import / Manual”.</td></tr>';return}
+  $('scanMeta').textContent=`${fmtD(s.date)} · burimi: ${s.src} · ${s.ecus.length} njësi`;$('rawScan').textContent=s.raw||'(pa tekst origjinal – futje manuale)';
+  const q=$('q').value.toLowerCase(),fl=$('flt').value;
+  const E=s.ecus.filter(e=>{const txt=[eff(e.name),eff(e.addr),eff(e.pn),eff(e.hw),eff(e.sw),...e.dtcs.map(d=>d.code+' '+d.desc)].join(' ').toLowerCase();
+    if(q&&!txt.includes(q))return false;if(fl==='dtc'&&!e.dtcs.length)return false;if(fl==='man'&&!['name','addr','pn','hw','sw'].some(k=>stOf(e[k])==='man'))return false;
+    if(fl==='unk'&&!['pn','hw','sw'].some(k=>!eff(e[k])))return false;if(fl==='mbux'&&!isMbux(eff(e.name)))return false;return true});
+  const cell=f=>eff(f)?`<span class="v">${esc(eff(f))}</span><br><span class="pill ${STC[stOf(f)]}">${ST[stOf(f)]}</span>`:'<span class="pill st-unk">E panjohur</span>';
+  $('ecuTab').innerHTML='<tr><th>Njësia</th><th>Adresa</th><th>Numri i pjesës</th><th>HW</th><th>SW</th><th>Gabime</th></tr>'+(E.length?E.map(e=>`<tr class="clk" data-open="${e.id}"><td><b>${esc(eff(e.name))||'—'}</b>${isMbux(eff(e.name))?' <span class="pill ok">MBUX</span>':''}</td><td class="v">${esc(eff(e.addr))||'—'}</td><td>${cell(e.pn)}</td><td>${cell(e.hw)}</td><td>${cell(e.sw)}</td><td>${e.dtcs.length?`<span class="pill bad">${e.dtcs.length}</span>`:'<span class="pill ok">0</span>'}</td></tr>`).join(''):'<tr><td colspan="6" class="mute">Asnjë njësi nuk përputhet me filtrin.</td></tr>')}
+$('ecuTab').onclick=e=>{const tr=e.target.closest('tr[data-open]');if(tr)openEcu(tr.dataset.open)};
+function openEcu(id){const s=scanById(V.active),ec=s&&s.ecus.find(x=>x.id===id);if(!ec)return;
+  document.querySelectorAll('#ecuTab tr').forEach(r=>r.classList.toggle('sel',r.dataset.open===id));
+  const row=(k,l)=>{const f=ec[k];return `<div class="fld"><div><b>${l}</b><br>${pill(f)}</div><div><input data-eid="${ec.id}" data-ef="${k}" value="${esc(eff(f))}" placeholder="E panjohur"><div class="orig">${f.orig?`Origjinali: <span class="v">${esc(f.orig.val)}</span> · ${esc(f.orig.src)} · ${fmtD(f.orig.date)}`:'Pa vlerë origjinale'}${f.man&&f.man.val!==''?` · <b>Korrigjuar më ${fmtD(f.man.date)}</b>`:''}</div></div></div>`};
+  $('ecuDet').style.display='block';
+  $('ecuDet').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(eff(ec.name))}</h2><button class="x" id="bCloseDet">Mbyll</button></div>
+   <p class="mute">Skanimi: ${esc(s.name)} · data e leximit ${fmtD(s.date)} · burimi ${esc(s.src)}</p>
+   ${row('name','Emri i njësisë')}${row('addr','Adresa / ID')}${row('pn','Numri i pjesës')}${row('hw','Versioni HW')}${row('sw','Versioni SW')}
+   ${Object.keys(ec.extra).length?`<h3>Identifikues të tjerë</h3><div class="scroll"><table>${Object.entries(ec.extra).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</table></div>`:''}
+   <h3>Kodet e gabimeve</h3>${ec.dtcs.length?`<div class="scroll"><table><tr><th>Kodi</th><th>Përshkrimi</th><th>Statusi</th><th>Burimi</th></tr>${ec.dtcs.map(d=>`<tr><td class="v"><b>${esc(d.code)}</b></td><td>${esc(d.desc)||'—'}</td><td>${esc(d.stat)||'—'}</td><td><span class="pill ${STC[d.st]}">${ST[d.st]}</span></td></tr>`).join('')}</table></div>`:'<p class="mute">Pa kode gabimesh në këtë skanim.</p>'}
+   <h3>Të dhënat e papërpunuara të njësisë</h3><pre>${esc(ec.raw.join('\n'))||'—'}</pre>`;
+  $('bCloseDet').onclick=()=>{$('ecuDet').style.display='none';document.querySelectorAll('#ecuTab tr.sel').forEach(r=>r.classList.remove('sel'))};
+  $('ecuDet').scrollIntoView({block:'nearest'})}
+
+// ---------- compare ----------
+$('cA').onchange=e=>{V.cmp.a=e.target.value;save();renderCmp()};$('cB').onchange=e=>{V.cmp.b=e.target.value;save();renderCmp()};$('cOnly').onchange=renderCmp;
+const nName=e=>norm(eff(e.name)).replace(/\(.*?\)/g,'');
+function pairEcus(A,B){const pairs=[],usedB=new Set();
+  for(const x of A){let y=B.find(y=>!usedB.has(y)&&norm(eff(x.addr))&&norm(eff(x.addr))===norm(eff(y.addr)));
+    if(!y)y=B.find(y=>!usedB.has(y)&&nName(x)&&nName(x)===nName(y));if(y)usedB.add(y);pairs.push([x,y||null])}
+  B.filter(y=>!usedB.has(y)).forEach(y=>pairs.push([null,y]));return pairs}
+function compareScans(a,b){const out=[];if(!a||!b)return out;
+  for(const [x,y] of pairEcus(a.ecus,b.ecus)){const name=eff((y||x).name)+(eff((y||x).addr)?' ('+eff((y||x).addr)+')':'');
+    if(!x){out.push({mod:name,what:'Njësia',a:'—',b:'E re në skanimin e dytë',t:'new'});continue}
+    if(!y){out.push({mod:name,what:'Njësia',a:'E pranishme',b:'Mungon në skanimin e dytë',t:'gone'});continue}
+    for(const [f,l] of [['pn','Numri i pjesës'],['hw','Versioni HW'],['sw','Versioni SW']]){const va=eff(x[f]),vb=eff(y[f]);out.push({mod:name,what:l,a:va||'—',b:vb||'—',t:norm(va)===norm(vb)?'same':'chg'})}
+    const ca=new Set(x.dtcs.map(d=>d.code)),cb=new Set(y.dtcs.map(d=>d.code));
+    [...ca].filter(c=>!cb.has(c)).forEach(c=>out.push({mod:name,what:'Gabim',a:c,b:'Nuk shfaqet më',t:'gone'}));
+    [...cb].filter(c=>!ca.has(c)).forEach(c=>out.push({mod:name,what:'Gabim',a:'—',b:c+' (i ri)',t:'new'}));
+    [...ca].filter(c=>cb.has(c)).forEach(c=>out.push({mod:name,what:'Gabim',a:c,b:c,t:'same'}))}
+  return out}
+const TL={same:['E njëjtë','ok'],chg:['Ndryshuar','bad'],new:['E re','warn'],gone:['Hequr / mungon','warn']};
+function renderCmp(){const a=scanById(V.cmp.a),b=scanById(V.cmp.b);
+  if(!a||!b||a===b){$('cSum').innerHTML='<span class="mute">Zgjidh dy skanime të ndryshme.</span>';$('cTab').innerHTML='';return}
+  const R=compareScans(a,b),cnt={};R.forEach(r=>cnt[r.t]=(cnt[r.t]||0)+1);
+  $('cSum').innerHTML=Object.entries(cnt).map(([k,v])=>`<span class="pill ${TL[k][1]}">${TL[k][0]}: ${v}</span>`).join('');
+  const S2=$('cOnly').checked?R.filter(r=>r.t!=='same'):R;
+  $('cTab').innerHTML=`<tr><th>Njësia</th><th>Fusha</th><th>${esc(fmtD(a.date))} · ${esc(a.name)}</th><th>${esc(fmtD(b.date))} · ${esc(b.name)}</th><th>Statusi</th></tr>`+(S2.length?S2.map(r=>`<tr><td><b>${esc(r.mod)}</b></td><td>${esc(r.what)}</td><td class="v">${esc(r.a)}</td><td class="v">${esc(r.b)}</td><td><span class="pill ${TL[r.t][1]}">${TL[r.t][0]}</span></td></tr>`).join(''):'<tr><td colspan="5" class="mute">Nuk ka ndryshime.</td></tr>')}
+
+// ---------- MBUX ----------
+function mbuxScan(){const s=scanById(V.active);if(s&&s.ecus.some(e=>isMbux(eff(e.name))||(eff(e.addr)+'|'+eff(e.name))===V.mbEcu))return s;
+  return [...V.scans].reverse().find(x=>x.ecus.some(e=>isMbux(eff(e.name))||(eff(e.addr)+'|'+eff(e.name))===V.mbEcu))||s}
+function mbuxEcu(){const s=mbuxScan();if(!s)return null;return s.ecus.find(e=>(eff(e.addr)+'|'+eff(e.name))===V.mbEcu)||s.ecus.find(e=>isMbux(eff(e.name)))||null}
+function mbVal(k){const f=V.mbux[k];if(eff(f))return {v:eff(f),f};const e=mbuxEcu();
+  if(k==='fw'&&e&&eff(e.sw))return {v:eff(e.sw),f:e.sw};if(e&&e.extra[k]){const ff={orig:{val:e.extra[k],src:'skanimi · '+eff(e.name),st:e.sw.orig?e.sw.orig.st:'imp',date:''},man:null};return {v:e.extra[k],f:ff}}return {v:'',f}}
+function mbAnalysis(){const e=mbuxEcu(),pn=e?eff(e.pn):'',fw=mbVal('fw').v,reg=mbVal('region').v,map=mbVal('map').v,lic=mbVal('lic').v;
+  const miss=[];
+  if(!e)miss.push(['Njësia MBUX','Nuk është identifikuar në skanimin aktiv. Importo skanimin e plotë nga OBDeleven/XENTRY ose shto njësinë “Head Unit (MBUX)” me dorë.']);
+  if(!pn)miss.push(['Numri i pjesës së njësisë','Te OBDeleven: Control Units → njësia e multimedias → Info/identifikimi; ose raporti XENTRY.']);
+  if(!fw)miss.push(['Versioni i firmware-it','Nga i njëjti ekran i identifikimit (versioni SW) ose ekrani i MBUX për përditësimin e softuerit.']);
+  if(!reg)miss.push(['Rajoni i navigimit','Duhet të lexohet nga njësia ose raporti i servisit. Nuk nxirret nga VIN-i, viti ose modeli.']);
+  if(!map)miss.push(['Versioni i hartave','Ekrani i navigimit (informacioni i hartës) ose raporti.']);
+  if(!lic)miss.push(['Statusi i licencës','Ekrani i MBUX ose konfirmim nga servisi Mercedes.']);
+  const doc=pn&&fw?V.docs.find(d=>norm(d.pn)===norm(pn)&&norm(d.fw)===norm(fw)):null;
+  let verdict;
+  if(doc&&doc.res==='po')verdict={t:'E konfirmuar',c:'ok',d:`Dokumentacioni (${doc.src}) konfirmon paketën ${doc.pkg||'Europe'} për PN ${doc.pn} / firmware ${doc.fw}.`};
+  else if(doc&&doc.res==='jo')verdict={t:'Jo e përputhshme sipas dokumentit',c:'bad',d:`Sipas ${doc.src}, paketa ${doc.pkg||'Europe'} nuk përputhet me PN ${doc.pn} / firmware ${doc.fw}. Diskuto alternativat me servisin.`};
+  else verdict={t:'Kërkon verifikim',c:'warn',d:(pn&&fw?`Nuk ka dokument për PN ${pn} / firmware ${fw}. Pyet servisin Mercedes a mbështetet paketa e hartave Europe për këtë kombinim dhe çfarë kërkohet për aktivizimin.`:'Pa numrin e pjesës dhe versionin e firmware-it nuk mund të krahasohet me dokumentacion.')};
+  return {e,pn,fw,reg,map,lic,miss,verdict,doc}}
+function renderMbux(){const s=mbuxScan();
+  $('mbEcu').innerHTML='<option value="">— asnjë —</option>'+(s?s.ecus.map(e=>{const k=eff(e.addr)+'|'+eff(e.name);const cur=mbuxEcu();return `<option value="${esc(k)}"${cur&&cur.id===e.id?' selected':''}>${esc(eff(e.name))}${eff(e.addr)?' ('+esc(eff(e.addr))+')':''}</option>`}).join(''):'');
+  const A=mbAnalysis();
+  $('mbVerdict').innerHTML=`<div class="${A.verdict.c==='ok'?'info':'note'}"><b>Përputhshmëria me hartat evropiane: <span class="pill ${A.verdict.c}">${A.verdict.t}</span></b><br>${esc(A.verdict.d)}</div>`;
+  const pnF=A.e?A.e.pn:{orig:null,man:null};
+  $('mbFields').innerHTML=`<div class="fld"><div><b>Njësia</b></div><div>${A.e?esc(eff(A.e.name))+(eff(A.e.addr)?' · '+esc(eff(A.e.addr)):''):'<span class="pill st-unk">E panjohur</span>'}<div class="orig">Skanimi aktiv: ${s?esc(s.name)+' · '+fmtD(s.date):'—'}</div></div></div>
+   <div class="fld"><div><b>Numri i pjesës</b><br>${pill(pnF)}</div><div><span class="v">${esc(A.pn)||'E panjohur'}</span><div class="orig">${esc(srcOf(pnF))||'Ndryshohet te detajet e njësisë (ECU).'}</div></div></div>`+
+   MBF.map(([k,l])=>{const m=mbVal(k);const f=V.mbux[k];const shown=eff(f)?f:m.f;return `<div class="fld"><div><b>${l}</b><br>${pill(shown)}</div><div><input data-m="${k}" value="${esc(eff(f))}" placeholder="${esc(m.v&&!eff(f)?m.v+' (nga skanimi)':'E panjohur')}"><div class="orig">${shown&&shown.orig?`Origjinali: <span class="v">${esc(shown.orig.val)}</span> · ${esc(shown.orig.src)}`:''}${f.man&&f.man.val!==''?` · <b>Korrigjuar më ${fmtD(f.man.date)}</b> <button class="x" data-reset="${k}" data-kind="m">Kthe origjinalin</button>`:''}</div></div></div>`}).join('');
+  $('mbMissing').innerHTML=A.miss.length?`<div class="scroll"><table><tr><th>E dhëna</th><th>Ku merret</th></tr>${A.miss.map(([a,b])=>`<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td></tr>`).join('')}</table></div>`:'<p>Të gjitha të dhënat bazë janë të pranishme.</p>';
+  $('docTab').innerHTML=V.docs.length?'<tr><th>PN</th><th>Firmware</th><th>Paketa</th><th>Rezultati</th><th>Burimi</th><th></th></tr>'+V.docs.map(d=>`<tr><td class="v">${esc(d.pn)}</td><td class="v">${esc(d.fw)}</td><td>${esc(d.pkg)}</td><td>${d.res==='po'?'<span class="pill ok">E përputhshme</span>':'<span class="pill bad">Jo</span>'}</td><td class="mute">${esc(d.src)}</td><td><button class="x" data-ddel="${d.id}">Fshi</button></td></tr>`).join(''):'<tr><td class="mute">Pa dokumentacion.</td></tr>'}
+$('mbEcu').onchange=e=>{V.mbEcu=e.target.value;save();renderMbux()};
+$('fDoc').onsubmit=e=>{e.preventDefault();V.docs.push({id:uid(),pn:$('dPn').value.trim(),fw:$('dFw').value.trim(),pkg:$('dPkg').value.trim(),res:$('dRes').value,src:$('dSrc').value.trim()});save();['dPn','dFw','dSrc'].forEach(i=>$(i).value='');renderMbux()};
+$('docTab').onclick=e=>{const id=e.target.dataset.ddel;if(id){V.docs=V.docs.filter(d=>d.id!==id);save();renderMbux()}};
+function mbReport(){const A=mbAnalysis(),L=[];L.push('MBUX — KORE → EVROPË','Vetura: '+(eff(V.prof.model)||'—')+' · viti '+(eff(V.prof.year)||'—')+' · VIN '+(eff(V.prof.vin)||'—'),'Data: '+fmtD(today()),'');
+  L.push('Përputhshmëria: '+A.verdict.t,A.verdict.d,'');L.push('Njësia: '+(A.e?eff(A.e.name):'E panjohur'),'Numri i pjesës: '+(A.pn||'E panjohur'));
+  MBF.forEach(([k,l])=>{const m=mbVal(k);L.push(l+': '+(m.v||'E panjohur')+(m.v?' ['+ST[stOf(eff(V.mbux[k])?V.mbux[k]:m.f)]+']':''))});
+  L.push('','Çka mungon:');A.miss.forEach(([a,b])=>L.push('- '+a+': '+b));if(!A.miss.length)L.push('- asgjë');
+  L.push('','Ky raport është vetëm diagnostik. Çdo ndryshim kryhet nga servisi i autorizuar.');return L.join('\n')}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+$('bMbTxt').onclick=()=>download('mbux-raport-'+today()+'.txt',mbReport(),'text/plain');$('bPrint').onclick=()=>{try{window.print()}catch(e){}};
+
+// ---------- vehicles / data ----------
+function renderVehSel(){$('vehSel').innerHTML=D.veh.map(v=>`<option value="${v.id}"${v.id===V.id?' selected':''}>${esc(eff(v.prof.model)||v.title||'Pa emër')}${eff(v.prof.year)?' · '+esc(eff(v.prof.year)):''}</option>`).join('')}
+$('vehSel').onchange=e=>{useVeh(e.target.value);save();renderAll()};
+$('bNewVeh').onclick=()=>{const v=newVeh('Veturë e re');v.prof.model={orig:null,man:{val:'Mercedes-Benz',date:new Date().toISOString()}};D.veh.push(v);useVeh(v.id);save();renderAll();show('prof')};
+$('bDelVeh').onclick=e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Konfirmo fshirjen';return}D.veh=D.veh.filter(v=>v.id!==V.id);if(!D.veh.length)D.veh.push(glaVeh());useVeh(D.veh[0].id);save();e.target.textContent='Fshi veturën aktive';delete e.target.dataset.sure;renderAll()};
+function importBackup(b){D=b;D.veh.forEach(v=>{const n=newVeh('');for(const k in n)if(v[k]===undefined)v[k]=n[k]});useVeh(D.active);save();renderAll()}
+$('bExp').onclick=()=>download('mercedes-diagnostike-'+today()+'.json',JSON.stringify(D,null,1),'application/json');
+$('fImp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.veh))throw 0;importBackup(d);$('dataMsg').textContent='Kopja u ngarkua.'}catch(err){$('dataMsg').textContent='Skedari nuk është kopje e vlefshme.'}e.target.value=''};
+function glaVeh(){const v=newVeh('Mercedes-Benz GLA-Class');v.tag='gla';
+  v.prof.model=F('Mercedes-Benz GLA-Class','OBDeleven – Info (screenshot i pronarit)','imp','2026-12-04');
+  v.prof.year=F('2021','OBDeleven – Info, “Production date” (screenshot i pronarit)','imp','2026-12-04');
+  v.prof.market={orig:null,man:{val:'Kore (sipas pronarit)',date:'2026-12-04T00:00:00Z'}};
+  v.prof.notes={orig:null,man:{val:'Dyshohet se MBUX është konfiguruar për tregun korean. Qëllimi: hartat evropiane dhe itinerare në Kosovë. VIN-in ngjite nga OBDeleven → Info.',date:'2026-12-04T00:00:00Z'}};
+  return v}
+function demoVeh(){const v=newVeh('DEMO – Mercedes fiktiv');v.tag='demo';useVeh(v.id);D.veh.push(v);V=v;
+  v.prof.model=F('DEMO – Mercedes (të dhëna fiktive)','demo','imp');
+  const s1=`DEMO – SKANIM FIKTIV 1
+EZS - Electronic Ignition Switch (DEMO)
+Part number: DEMO-EZS-001
+Hardware version: 10/20
+Software version: 18/40
+Head Unit (MBUX) (DEMO)
+Address: 0x7A0
+Part number: DEMO-HU-PN-01
+Hardware version: 19/12
+Software version: DEMO-FW-100
+Region: KOR (DEMO)
+Map version: DEMO-KOR-2020
+License: E panjohur
+B1A2B00 - Gabim demo i antenës GPS
+CGW - Central Gateway (DEMO)
+Part number: DEMO-CGW-01
+Software version: 20/05`;
+  const s2=`DEMO – SKANIM FIKTIV 2
+EZS - Electronic Ignition Switch (DEMO)
+Part number: DEMO-EZS-001
+Hardware version: 10/20
+Software version: 18/40
+Head Unit (MBUX) (DEMO)
+Address: 0x7A0
+Part number: DEMO-HU-PN-01
+Hardware version: 19/12
+Software version: DEMO-FW-200
+Region: EUR (DEMO)
+Map version: DEMO-EU-2024
+U0168-00 - Gabim demo komunikimi
+Telematics (DEMO)
+Part number: DEMO-TCU-01`;
+  addScan('DEMO skanimi 1 (fiktiv)','2026-01-10','DEMO',s1,parseAny(s1,'imp','DEMO','2026-01-10'));
+  addScan('DEMO skanimi 2 (fiktiv)','2026-02-10','DEMO',s2,parseAny(s2,'imp','DEMO','2026-02-10'));
+  v.docs=[{id:uid(),pn:'DEMO-HU-PN-01',fw:'DEMO-FW-200',pkg:'Europe',res:'po',src:'Dokument DEMO (fiktiv)'}];
+  const sc=v.scans;v.cmp={a:sc[0].id,b:sc[1].id};v.active=sc[1].id;save();return v}
+$('bDemo').onclick=()=>{const old=D.veh.find(v=>v.tag==='demo');if(old)D.veh=D.veh.filter(v=>v!==old);demoVeh();renderAll();$('dataMsg').textContent='Vetura DEMO (fiktive) u shtua me dy skanime për krahasim.'};
+
+// ---------- tabs ----------
+const R={prof:renderProf,ecu:renderEcus,imp:renderScanSel,cmp:renderCmp,mbux:renderMbux};
+function show(t){document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));R[t]&&R[t]()}
+$('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.t)};
+function renderAll(){renderVehSel();renderScanSel();renderProf();renderEcus();renderCmp();renderMbux()}
+
+// ---------- start ----------
+if(!D.veh.some(v=>v.tag==='gla'))D.veh.unshift(glaVeh());
+const qp=new URLSearchParams(location.search),carParam=qp.get('car');
+if(carParam){let v=D.veh.find(x=>x.carId===carParam);if(!v){v=D.veh.find(x=>x.tag==='gla'&&!x.carId);if(v)v.carId=carParam}if(v)D.active=v.id}
+useVeh(D.active||D.veh[0].id);save();$('iDate').value=today();renderAll();
+const tp=qp.get('tab');show(['prof','ecu','imp','cmp','mbux','about'].includes(tp)?tp:'prof');
+window.__t={getD:()=>D,getV:()=>V,useVeh,parseAny,compareScans,mbAnalysis,renderAll,show,demoVeh,setMan,eff,stOf};
+}
+</script>
+</body>
+</html>

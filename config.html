@@ -476,7 +476,7 @@ $('bPrint').onclick=()=>{try{window.print()}catch(e){}};
 // ---------- MERCEDES ----------
 const INV=[
  ['vin','VIN (opsional)','Dokumentet e veturës, targeta te xhami, raporti XENTRY; ose “Lexo VIN” te Auto Diagnostika (ELM327).'],
- ['chassis','Shasia (H247 / X156)','Nxirret nga VIN-i (pozicionet 4–6: 247 = H247, 156 = X156) ose nga raporti XENTRY.'],
+ ['chassis','Shasia (H247 / X156)','Nxirret nga VIN-i (formati i vjetër: 247/156 në pozicionet 4–6; formati i ri: W1N4N4… = H247) ose nga raporti XENTRY.'],
  ['system','Sistemi i multimedias','Ekrani i veturës (informacioni i sistemit) ose raporti XENTRY i njësisë së multimedias.'],
  ['pn','Numri i pjesës së njësisë','Raporti XENTRY i njësisë së multimedias (numri A…).'],
  ['hw','Versioni HW','Raporti XENTRY i njësisë së multimedias.'],
@@ -494,7 +494,8 @@ const iv=k=>(S.inv[k]&&S.inv[k].val||'').trim();
 function variant(){
   let ch=iv('chassis'),src=S.inv.chassis&&S.inv.chassis.src||'';
   const vin=iv('vin').toUpperCase();
-  if(!ch&&vin.length>=6){const m=vin.slice(3,6);if(m==='247'){ch='H247';src='nga VIN-i (pozicionet 4–6)'}if(m==='156'){ch='X156';src='nga VIN-i (pozicionet 4–6)'}}
+  if(!ch&&vin.length>=6){const m=vin.slice(3,6);if(m==='247'){ch='H247';src='nga VIN-i (pozicionet 4–6)'}if(m==='156'){ch='X156';src='nga VIN-i (pozicionet 4–6)'}
+    if(!ch&&/^W1N4N4/.test(vin)){ch='H247';src='nga VIN-i (formati i ri: kodi i modelit 4N4 = GLA H247)'}}
   const c=/247/.test(ch)?'H247':/156/.test(ch)?'X156':'';const sys=iv('system');
   const sysT=/mbux|ntg ?6/i.test(sys)?'MBUX (NTG6)':/audio ?20|comand|ntg ?5/i.test(sys)?'Audio 20 / COMAND (NTG5.x)':'';
   let profile='',warn=[];

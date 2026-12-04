@@ -29,4 +29,7 @@ Rastet ndahen sipas markës (selektori "Rasti"). Për Mercedes shtohen:
 ### Formati CSV
 `moduli;emri;kanali;vlera;data` ose me kokë: `module;channel;value;date`.
 
+## Mercedes → Diagnostikë & MBUX (`mercedes.html`)
+Vetëm lexim. Profil i editueshëm i veturës (vlera origjinale + korrigjimi me datë), lista e njësive (ECU) me kërkim, filtra, detaje, kode gabimesh dhe të dhëna të papërpunuara, import CSV/JSON/tekst (OBDeleven, XENTRY, ekrani i MBUX), futje manuale, import nga leximi i Auto Diagnostika (ELM327: VIN, DTC dhe identifikuesit UDS F187/F189/F191 të moduleve 7E0–7E7), krahasim i dy skanimeve dhe analiza "MBUX — Kore → Evropë" (E konfirmuar vetëm me dokument për PN + firmware; përndryshe "Kërkon verifikim"). Statuset: Lexuar nga vetura / Importuar / Futur manualisht / E panjohur. Nuk ka komanda për kodim, flash, rajon, fshirje gabimesh ose licenca. odxtools nuk aktivizohet: projekti nuk ka skedarë ODX/PDX të autorizuar.
+
 Hosting: Cloudflare Pages → obd.cs-rks.com (pa build, direktoria rrënjë `/`).
