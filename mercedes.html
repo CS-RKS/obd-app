@@ -50,7 +50,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <div class="row"><label for="vehSel" style="margin:0">Vetura</label><select id="vehSel" style="width:auto;max-width:280px"></select><button id="bNewVeh" class="x">Veturë e re</button></div>
 </div>
 <nav id="nav" class="noprint">
-  <button data-t="prof" class="on">Profili</button><button data-t="ecu">Njësitë (ECU)</button><button data-t="fw">Firmware</button><button data-t="imp">Import / Manual</button><button data-t="cmp">Krahasimi</button><button data-t="mbux">MBUX Kore → Evropë</button><button data-t="db">Baza (DBC/ODX)</button><button data-t="dbserver">Backend ODX/PDX</button><button data-t="about">Rreth modulit</button>
+  <button data-t="prof" class="on">Profili</button><button data-t="ecu">Njësitë (ECU)</button><button data-t="fw">Firmware</button><button data-t="imp">Import / Manual</button><button data-t="cmp">Krahasimi</button><button data-t="mbux">MBUX Kore → Evropë</button><button data-t="db">Baza (DBC/ODX)</button><button data-t="dbserver">Backend ODX/PDX</button><button data-t="doip">Ethernet / DoIP</button><button data-t="about">Rreth modulit</button>
 </nav>
 
 <!-- PROFILI -->
@@ -182,6 +182,48 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <pre id="dbOutput" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
   </div>
 </section>
+
+<!-- ETHERNET / DoIP -->
+<section id="t-doip" class="tab">
+  <div class="card">
+    <h2>Menaxheri Ethernet &amp; DoIP (vetëm lexim)</h2>
+    <p class="mute" style="margin-top:0">Diagnostikim mbi Ethernet (DoIP, ISO 13400) përmes backend-it lokal. Vetëm lexim: zbulim, ping, routing activation dhe UDS ReadDataByIdentifier/ReadDTC. <b>Shkrimi, kodimi dhe flash-i janë të çaktivizuar.</b></p>
+    <p id="doipStatus" role="status" class="mute">Kontrollo backend-in lokal.</p>
+    <div class="row"><span class="pill ok">Verifikuar: simulator</span><span class="pill warn">Eksperimental: veturë reale</span><span class="pill bad">E pambështetur: shkrim/kodim</span></div>
+  </div>
+  <div class="card">
+    <h2>1. Adapterët e rrjetit</h2>
+    <button id="doipAdapters">Zbulo adapterët</button>
+    <div class="scroll" style="margin-top:8px"><table id="adapterTab"></table></div>
+    <p class="mute">D-Link DUB-E100 me MBUX NTG6 është <b>i paverifikuar</b>. Nëse pas lidhjes adapteri nuk merr “link”, ose veturat nuk përgjigjen te hapi 3–4, njësia nuk e njeh adapterin ose nuk flet DoIP në atë ndërfaqe.</p>
+  </div>
+  <div class="card">
+    <h2>2. Profili i rrjetit</h2>
+    <div class="row"><label for="profSel" style="margin:0">Profili</label><select id="profSel" style="width:auto"></select></div>
+    <div class="grid" style="margin-top:8px">
+      <div><label for="pLap">IP i laptopit</label><input id="pLap"></div>
+      <div><label for="pMask">Maska e nënrrjetit</label><input id="pMask"></div>
+      <div><label for="pHu">IP i njësisë (Head Unit)</label><input id="pHu"></div>
+      <div><label for="pPort">Porti DoIP</label><input id="pPort" inputmode="numeric"></div>
+      <div><label for="pSrc">Burimi (tester, hex)</label><input id="pSrc"></div>
+      <div><label for="pTgt">Target ECU (hex)</label><input id="pTgt"></div>
+    </div>
+    <p class="mute">IP-të e laptopit/maskës i vendos ti në Windows te vetitë e adapterit; ky mjet nuk i ndryshon. Profili i Mercedes-it është bosh me qëllim — <b>mos supozo që përdor IP-në e Audit</b>; adresa e MBUX-it duhet zbuluar.</p>
+  </div>
+  <div class="card">
+    <h2>3. Ping dhe zbulim</h2>
+    <div class="row"><button id="doipPing">Ping njësinë</button><button id="doipSelftest">Test i simuluar (pa veturë)</button></div>
+    <pre id="pingOut" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px"></pre>
+  </div>
+  <div class="card">
+    <h2>4. Lexim DoIP / UDS</h2>
+    <p class="mute" style="margin-top:0">Lidhet me njësinë, bën routing activation dhe lexon identifikuesit standardë (VIN F190, PN F187, SW F189, HW F191, emri F197) dhe DTC-të. Pa kodim, pa shkrim.</p>
+    <div class="row"><button id="doipRead" class="pri">Lexo ECU-në</button><button id="doipExport" disabled>Eksporto JSON</button></div>
+    <div id="doipOut" style="margin-top:10px"></div>
+    <details style="margin-top:8px"><summary class="mute" style="cursor:pointer">Regjistri i komunikimit</summary><pre id="doipLog" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
+  </div>
+</section>
+
 <!-- RRETH -->
 <section id="t-about" class="tab">
   <div class="card">
@@ -575,7 +617,55 @@ $('dbInspect').onclick=async()=>{
   }catch(e){$('dbStatus').textContent=e.message}finally{$('dbInspect').disabled=false}
 };
 
-const R={dbserver:dbStatus,prof:renderProf,ecu:renderEcus,fw:renderFw,imp:renderScanSel,cmp:renderCmp,mbux:renderMbux,db:renderDb};
+// ---------- Ethernet / DoIP (read-only, via local backend) ----------
+const NETKEY='mbnet1';
+const PROFILES_DEF={audi:{name:'Audi MIB2 (MH2p)',lap:'172.16.250.123',mask:'255.255.255.0',hu:'172.16.250.248',port:'13400',src:'0x0E00',tgt:'0x1001'},
+  mercedes:{name:'Mercedes GLA / MBUX NTG6',lap:'',mask:'255.255.255.0',hu:'',port:'13400',src:'0x0E00',tgt:'0x1001'}};
+let NET=null;try{NET=JSON.parse(localStorage.getItem(NETKEY))}catch(e){}
+if(!NET||!NET.profiles){NET={active:'audi',profiles:JSON.parse(JSON.stringify(PROFILES_DEF))}}
+function netSave(){try{localStorage.setItem(NETKEY,JSON.stringify(NET))}catch(e){}}
+let doipResult=null;
+async function doipStatusFn(){
+  if(!dbLocal()){$('doipStatus').textContent='Nise backend-in në PC dhe hap http://127.0.0.1:8765/mercedes.html. Faqja online nuk ka qasje te rrjeti/DoIP.';renderProfiles();return}
+  try{const r=await fetch('/api/status');const j=await r.json();$('doipStatus').textContent='Backend aktiv · DoIP gati · shkrimi i çaktivizuar ('+(j.writes_enabled?'JO':'OK')+').'}catch(e){$('doipStatus').textContent='Backend joaktiv: '+e.message}
+  renderProfiles();
+}
+function renderProfiles(){
+  $('profSel').innerHTML=Object.entries(NET.profiles).map(([k,p])=>`<option value="${k}"${k===NET.active?' selected':''}>${esc(p.name)}</option>`).join('');
+  const p=NET.profiles[NET.active];$('pLap').value=p.lap;$('pMask').value=p.mask;$('pHu').value=p.hu;$('pPort').value=p.port;$('pSrc').value=p.src;$('pTgt').value=p.tgt;
+}
+$('profSel').onchange=e=>{NET.active=e.target.value;netSave();renderProfiles()};
+[['pLap','lap'],['pMask','mask'],['pHu','hu'],['pPort','port'],['pSrc','src'],['pTgt','tgt']].forEach(([id,k])=>$(id).oninput=e=>{NET.profiles[NET.active][k]=e.target.value.trim();netSave()});
+$('doipAdapters').onclick=async()=>{if(!dbLocal()){$('doipStatus').textContent='Kërkohet backend lokal.';return}
+  try{const j=await(await fetch('/api/net/adapters')).json();const A=j.adapters||[];
+    $('adapterTab').innerHTML='<tr><th>Adapteri</th><th>IPv4</th><th>Maska</th><th>MAC</th><th>USB/Eth</th></tr>'+(A.length?A.map(a=>`<tr><td>${esc(a.name)}</td><td class="v">${esc((a.ipv4||[]).join(', '))||'—'}</td><td class="v">${esc((a.netmask||[]).join(', '))||'—'}</td><td class="v">${esc(a.mac||'—')}</td><td>${a.is_usb_ethernet?'<span class="pill warn">mund të jetë DUB-E100</span>':''}</td></tr>`).join(''):'<tr><td class="mute">Asnjë adapter.</td></tr>')+`<caption class="mute" style="caption-side:bottom;text-align:left">Burimi: ${esc(j.source)}</caption>`;
+  }catch(e){$('doipStatus').textContent='Gabim: '+e.message}};
+const hexInt=s=>{s=String(s).trim();return s.startsWith('0x')||s.startsWith('0X')?parseInt(s,16):parseInt(s,16)};
+$('doipPing').onclick=async()=>{if(!dbLocal()){$('pingOut').textContent='Kërkohet backend lokal.';return}const p=NET.profiles[NET.active];if(!p.hu){$('pingOut').textContent='Vendos IP-në e njësisë (Head Unit).';return}
+  $('pingOut').textContent='Duke bërë ping '+p.hu+'…';
+  try{const j=await(await fetch('/api/net/ping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ip:p.hu,count:4})})).json();
+    $('pingOut').textContent=(j.ok?'✓ Përgjigje nga '+p.hu+' ('+j.replies+'/'+j.requested+')\n\n':'✗ Pa përgjigje\n'+(j.error||'')+'\n\n')+(j.output||'');
+  }catch(e){$('pingOut').textContent=e.message}};
+$('doipSelftest').onclick=async()=>{if(!dbLocal()){$('pingOut').textContent='Kërkohet backend lokal.';return}
+  $('pingOut').textContent='Duke e testuar DoIP-in me simulator…';
+  try{const j=await(await fetch('/api/doip/selftest',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();
+    $('pingOut').textContent=j.ok?`✓ Test i simuluar OK\nRouting entity: ${j.routing_entity}\nVIN (simulim): ${j.vin}\nPart number (simulim): ${j.part_number}\nDTC: ${j.dtc_count}\n\nKjo vërteton që rruga DoIP/UDS funksionon pa veturë. Të dhënat janë fiktive.`:'Gabim: '+j.error;
+  }catch(e){$('pingOut').textContent=e.message}};
+$('doipRead').onclick=async()=>{if(!dbLocal()){$('doipOut').innerHTML='<p class="mute">Kërkohet backend lokal.</p>';return}const p=NET.profiles[NET.active];if(!p.hu){$('doipOut').innerHTML='<p class="mute">Vendos IP-në e njësisë.</p>';return}
+  $('doipOut').innerHTML='<p class="mute">Duke lexuar nga '+esc(p.hu)+'…</p>';$('doipRead').disabled=true;
+  try{const body={ip:p.hu,port:+p.port||13400,source:hexInt(p.src)||0x0E00,target:hexInt(p.tgt)||0x1001};
+    const j=await(await fetch('/api/doip/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+    doipResult=j;$('doipExport').disabled=!j.ok;$('doipLog').textContent=(j.log||[]).map(l=>`[${l.dir}] ${l.msg}`).join('\n');
+    if(!j.ok){$('doipOut').innerHTML='<p class="note">Nuk u lidh: '+esc(j.error||'')+'</p><p class="mute">Nëse është Mercedes: kontrollo që adapteri njihet, IP-ja e MBUX-it është e saktë, dhe njësia flet DoIP në atë ndërfaqe. Këto nuk janë të verifikuara për NTG6.</p>';}
+    else{const ids=j.identification||{};const rows=Object.entries(ids).map(([did,v])=>`<tr><td class="v">${esc(did)}</td><td>${esc(v.label)}</td><td class="v">${v.ok?(esc(v.ascii)||esc(v.hex)):'<span class="pill st-unk">'+esc(v.reason||'—')+'</span>'}</td></tr>`).join('');
+      const dtc=(j.dtc&&j.dtc.dtcs)||[];
+      $('doipOut').innerHTML=`<p>Routing entity: <b class="v">${esc(j.routing_entity)}</b> · Target: <b class="v">${esc(j.target)}</b> · Shkrimi: <span class="pill bad">i çaktivizuar</span></p>
+       <div class="scroll"><table><tr><th>DID</th><th>Fusha</th><th>Vlera</th></tr>${rows}</table></div>
+       <h3>DTC</h3>${dtc.length?`<div class="scroll"><table><tr><th>Kodi</th><th>Statusi</th></tr>${dtc.map(d=>`<tr><td class="v">${esc(d.code)}</td><td class="v">${esc(d.status)}</td></tr>`).join('')}</table></div>`:'<p class="mute">Pa DTC ose pa përgjigje.</p>'}`;}
+  }catch(e){$('doipOut').innerHTML='<p>'+esc(e.message)+'</p>'}finally{$('doipRead').disabled=false}};
+$('doipExport').onclick=()=>{if(doipResult)download('doip-'+today()+'.json',JSON.stringify(doipResult,null,2),'application/json')};
+
+const R={dbserver:dbStatus,doip:doipStatusFn,prof:renderProf,ecu:renderEcus,fw:renderFw,imp:renderScanSel,cmp:renderCmp,mbux:renderMbux,db:renderDb};
 function show(t){document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));R[t]&&R[t]()}
 $('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.t)};
 function renderAll(){renderVehSel();renderScanSel();renderProf();renderEcus();renderCmp();renderMbux()}
@@ -585,7 +675,7 @@ if(!D.veh.some(v=>v.tag==='gla'))D.veh.unshift(glaVeh());
 const qp=new URLSearchParams(location.search),carParam=qp.get('car');
 if(carParam){let v=D.veh.find(x=>x.carId===carParam);if(!v){v=D.veh.find(x=>x.tag==='gla'&&!x.carId);if(v)v.carId=carParam}if(v)D.active=v.id}
 useVeh(D.active||D.veh[0].id);save();$('iDate').value=today();renderAll();
-const tp=qp.get('tab');show(['prof','ecu','imp','cmp','mbux','about','db','fw','dbserver'].includes(tp)?tp:'prof');
+const tp=qp.get('tab');show(['prof','ecu','imp','cmp','mbux','about','db','fw','dbserver','doip'].includes(tp)?tp:'prof');
 window.__t={getD:()=>D,getV:()=>V,useVeh,parseAny,compareScans,mbAnalysis,renderAll,show,demoVeh,setMan,eff,stOf};
 }
 </script>

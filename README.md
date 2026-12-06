@@ -50,3 +50,33 @@ Backend-i lidhet vetëm me loopback; nuk është i ekspozuar në LAN ose Cloudfl
 ### Adapterët e përdoruesit
 - HH OBD Advanced: adapter i tipit ELM327, Bluetooth Classic/BLE i pakonfirmuar; përdoret për OBD-II bazë vetëm nëse transporti është kompatibil. Qasja MBUX nuk është verifikuar.
 - OBDeleven 2 NextGen: vazhdon për Audi/VW; mbështetja zyrtare Mercedes kërkon OBDeleven 3 (https://obdeleven.com/blog/post/FR/EUR/introducing-mercedes-benz). Nuk është transport live i integruar në backend.
+
+## Ethernet & DoIP (vetëm lexim)
+Backend-i lokal shton diagnostikim mbi Ethernet (DoIP, ISO 13400) dhe UDS (ISO 14229) **vetëm lexim**: zbulim adapterësh, profile rrjeti të ndara për Audi dhe Mercedes, konfigurim manual IP/maske, ping, routing activation, ReadDataByIdentifier (VIN F190, PN F187, SW F189, HW F191, emri F197) dhe ReadDTC. **Nuk ka shkrim, kodim, flash, SecurityAccess apo ECUReset** — asnjë endpoint i tillë nuk ekziston.
+
+Klienti DoIP është implementim i drejtpërdrejtë i ISO 13400 me bibliotekat standarde të Python (pa varësi shtesë), dhe testohet offline kundrejt një simulatori lokal (`backend/selftest.py`). python-doipclient dhe python-udsoncan janë alternativa API-kompatibile që mund të zëvendësohen po deshe. odxtools/cantools përdoren te “Baza (DBC/ODX)”.
+
+Profili i Audit është i parambushur me vlerat e testuara (laptop 172.16.250.123/24, head unit 172.16.250.248, porti 13400). **Profili i Mercedes-it është bosh me qëllim** — adresa e MBUX NTG6 nuk supozohet nga Audi dhe duhet zbuluar. Përputhshmëria e D-Link DUB-E100 me MBUX NTG6 është **e paverifikuar**: zbulohet duke parë a merr “link” adapteri dhe a përgjigjet njësia.
+
+Siguria: backend-i dëgjon vetëm 127.0.0.1, me kontroll Host+Origin; ping/DoIP lejohen vetëm drejt adresave private/link-local; shkrimi është gjithmonë i çaktivizuar.
+
+### Instalimi
+**Windows (laptop):**
+```bat
+cd obd-app
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r backend\requirements.txt
+python backend\server.py
+```
+**macOS / Linux:**
+```bash
+cd obd-app
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+python backend/server.py
+```
+Pastaj hap **http://127.0.0.1:8765/mercedes.html** → tabat “Backend ODX/PDX” dhe “Ethernet / DoIP”. Test pa veturë: `python backend/selftest.py` ose butoni “Test i simuluar”.
+
+Shënim: ping-u ndaj një IP publike refuzohet me qëllim; në kontejnerin e zhvillimit `ping` mund të mos jetë i disponueshëm, por në Windows/macOS punon normalisht.
