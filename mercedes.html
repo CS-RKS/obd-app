@@ -50,7 +50,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <div class="row"><label for="vehSel" style="margin:0">Vetura</label><select id="vehSel" style="width:auto;max-width:280px"></select><button id="bNewVeh" class="x">Veturë e re</button></div>
 </div>
 <nav id="nav" class="noprint">
-  <button data-t="prof" class="on">Profili</button><button data-t="ecu">Njësitë (ECU)</button><button data-t="imp">Import / Manual</button><button data-t="cmp">Krahasimi</button><button data-t="mbux">MBUX Kore → Evropë</button><button data-t="about">Rreth modulit</button>
+  <button data-t="prof" class="on">Profili</button><button data-t="ecu">Njësitë (ECU)</button><button data-t="fw">Firmware</button><button data-t="imp">Import / Manual</button><button data-t="cmp">Krahasimi</button><button data-t="mbux">MBUX Kore → Evropë</button><button data-t="db">Baza (DBC/ODX)</button><button data-t="about">Rreth modulit</button>
 </nav>
 
 <!-- PROFILI -->
@@ -148,6 +148,25 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       <div style="align-self:end"><button class="pri">Shto</button></div>
     </form>
     <div class="scroll" style="margin-top:10px"><table id="docTab"></table></div>
+  </div>
+</section>
+
+<!-- FIRMWARE -->
+<section id="t-fw" class="tab">
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Firmware / Versionet</h2><div class="row noprint"><select id="fwScan" style="width:auto;max-width:260px"></select><button id="bFwTxt" class="x">Shkarko</button></div></div>
+    <p class="mute">Vetëm lexim: për çdo njësi, numri i pjesës, versioni i hardware-it dhe i softuerit, me burimin. Asgjë nuk shkruhet në veturë.</p>
+    <div class="scroll" style="margin-top:8px"><table id="fwTab"></table></div>
+  </div>
+</section>
+
+<!-- DATABASE VIEWER -->
+<section id="t-db" class="tab">
+  <div class="card">
+    <h2>Baza (DBC / ODX / JSON) — shikues vetëm-lexim</h2>
+    <p class="mute" style="margin-top:0">Hap dhe lexo skedarë përshkrimi diagnostik që <b>ti i ke të autorizuar</b> (p.sh. DBC, ODX/PDX-XML, JSON). Mjeti vetëm i tregon përmbajtjen — emrat e mesazheve, sinjaleve dhe parametrave me përshkrimet — për t'i kuptuar. Nuk sjell asnjë të dhënë Mercedes nga vetë mjeti, nuk ruan skedarin, dhe nuk prodhon vlera kodimi.</p>
+    <div class="row"><label class="btn" for="dbFile" style="margin:0">Hap skedar</label><input id="dbFile" type="file" accept=".dbc,.odx,.pdx,.xml,.json,.txt" hidden><input id="dbQ" placeholder="Kërko emër ose përshkrim" style="flex:1 1 180px"><span id="dbMsg" class="mute"></span></div>
+    <div id="dbOut" style="margin-top:10px"><p class="mute">Zgjidh një skedar për ta parë.</p></div>
   </div>
 </section>
 
@@ -462,7 +481,62 @@ Part number: DEMO-TCU-01`;
 $('bDemo').onclick=()=>{const old=D.veh.find(v=>v.tag==='demo');if(old)D.veh=D.veh.filter(v=>v!==old);demoVeh();renderAll();$('dataMsg').textContent='Vetura DEMO (fiktive) u shtua me dy skanime për krahasim.'};
 
 // ---------- tabs ----------
-const R={prof:renderProf,ecu:renderEcus,imp:renderScanSel,cmp:renderCmp,mbux:renderMbux};
+// ---------- Firmware / versionet ----------
+function renderFw(){const o=(v)=>V.scans.map(s=>`<option value="${s.id}"${s.id===v?' selected':''}>${esc(fmtD(s.date))} · ${esc(s.name)}</option>`).join('');
+  if(!V.fwScan||!scanById(V.fwScan))V.fwScan=V.active;$('fwScan').innerHTML=V.scans.length?o(V.fwScan):'<option>— pa skanime —</option>';
+  const s=scanById(V.fwScan);
+  if(!s){$('fwTab').innerHTML='<tr><td class="mute">Nuk ka skanime. Importo një skanim te “Import / Manual”.</td></tr>';return}
+  const cell=f=>eff(f)?`<span class="v">${esc(eff(f))}</span> <span class="pill ${STC[stOf(f)]}">${ST[stOf(f)]}</span>`:'<span class="pill st-unk">E panjohur</span>';
+  $('fwTab').innerHTML='<tr><th>Njësia</th><th>Adresa</th><th>Numri i pjesës</th><th>HW</th><th>SW</th><th>Burimi</th></tr>'+(s.ecus.length?s.ecus.map(e=>{
+    const src=[e.pn,e.sw,e.hw].map(srcOf).find(Boolean)||'';
+    return `<tr><td><b>${esc(eff(e.name))||'—'}</b>${isMbux(eff(e.name))?' <span class="pill ok">MBUX</span>':''}</td><td class="v">${esc(eff(e.addr))||'—'}</td><td>${cell(e.pn)}</td><td>${cell(e.hw)}</td><td>${cell(e.sw)}</td><td class="mute">${esc(src)}</td></tr>`}).join(''):'<tr><td colspan="6" class="mute">Pa njësi në këtë skanim.</td></tr>');
+}
+$('fwScan').onchange=e=>{V.fwScan=e.target.value;renderFw()};
+$('bFwTxt').onclick=()=>{const s=scanById(V.fwScan);if(!s)return;
+  const L=['FIRMWARE / VERSIONET — '+(eff(V.prof.model)||'')+' ('+fmtD(s.date)+')',''];
+  s.ecus.forEach(e=>L.push(`${eff(e.name)||'—'} [${eff(e.addr)||'—'}]  PN:${eff(e.pn)||'?'}  HW:${eff(e.hw)||'?'}  SW:${eff(e.sw)||'?'}`));
+  download('firmware-'+today()+'.txt',L.join('\n'),'text/plain')};
+
+// ---------- Database viewer (read-only) ----------
+let dbData=null;
+function parseDBC(t){const msgs=[];let cur=null;const cm={bo:{},sg:{}};
+  for(const raw of t.split(/\r?\n/)){const l=raw.trim();
+    let m=l.match(/^BO_\s+(\d+)\s+([^:]+):\s*(\d+)\s+(\S+)/);
+    if(m){cur={id:+m[1],name:m[2].trim(),dlc:m[3],node:m[4],sigs:[]};msgs.push(cur);continue}
+    m=l.match(/^SG_\s+([^:\s]+)\s*(?:[Mm]\d*)?\s*:\s*(\d+)\|(\d+)@(\d)([+-])\s*\(([^,]+),([^)]+)\)\s*\[([^|]*)\|([^\]]*)\]\s*"([^"]*)"/);
+    if(m&&cur){cur.sigs.push({name:m[1],start:m[2],len:m[3],factor:m[6],off:m[7],min:m[8],max:m[9],unit:m[10]});continue}
+    m=l.match(/^SG_\s+([^:\s]+).*?"([^"]*)"\s*\S*\s*;?\s*$/);if(m&&cur){cur.sigs.push({name:m[1],unit:m[2]});continue}
+    m=l.match(/^CM_\s+BO_\s+(\d+)\s+"(.*)"\s*;/);if(m){cm.bo[m[1]]=m[2];continue}
+    m=l.match(/^CM_\s+SG_\s+(\d+)\s+(\S+)\s+"(.*)"\s*;/);if(m){cm.sg[m[1]+'|'+m[2]]=m[3];continue}}
+  return {type:'DBC',msgs,cm}}
+function parseXMLodx(t){const items=[];const re=/<(DIAG-SERVICE|PARAM|DATA-OBJECT-PROP|ECU-VARIANT|DIAG-LAYER|DTC|TABLE-ROW)\b[^>]*>([\s\S]*?)<\/\1>/g;let m;
+  const grab=(s,tag)=>{const r=new RegExp('<'+tag+'[^>]*>([\\s\\S]*?)<\\/'+tag+'>');const x=s.match(r);return x?x[1].replace(/<[^>]+>/g,'').trim():''};
+  let n=0;while((m=re.exec(t))&&n<4000){items.push({kind:m[1],short:grab(m[2],'SHORT-NAME'),long:grab(m[2],'LONG-NAME')||grab(m[2],'DESC')});n++}
+  if(!items.length){const sn=t.match(/<SHORT-NAME>([\s\S]*?)<\/SHORT-NAME>/g)||[];sn.slice(0,4000).forEach(s=>items.push({kind:'SHORT-NAME',short:s.replace(/<[^>]+>/g,'').trim(),long:''}))}
+  return {type:'ODX/XML',items}}
+function parseJSONtree(t){let j;try{j=JSON.parse(t)}catch(e){return null}const rows=[];
+  const walk=(o,path,d)=>{if(d>6||rows.length>3000)return;if(o&&typeof o==='object'){for(const k of Object.keys(o)){const v=o[k];const p=path?path+'.'+k:k;
+    if(v&&typeof v==='object')walk(v,p,d+1);else rows.push({k:p,v:String(v)})}}};
+  walk(j,'',0);return {type:'JSON',rows}}
+$('dbFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  if(f.size>8*1024*1024){$('dbMsg').textContent='Skedari është shumë i madh për shikuesin (mbi 8 MB).';e.target.value='';return}
+  const t=await f.text();let d;
+  if(/\.dbc$/i.test(f.name)||/^\s*(VERSION|BO_|BU_)/m.test(t))d=parseDBC(t);
+  else if(/^\s*[[{]/.test(t))d=parseJSONtree(t)||parseXMLodx(t);
+  else d=parseXMLodx(t);
+  dbData={name:f.name,...d};$('dbMsg').textContent=`${f.name} · ${d.type}`;$('dbQ').value='';renderDb();e.target.value=''};
+$('dbQ').oninput=renderDb;
+function renderDb(){if(!dbData){$('dbOut').innerHTML='<p class="mute">Zgjidh një skedar për ta parë.</p>';return}
+  const q=$('dbQ').value.toLowerCase();const hit=s=>!q||String(s).toLowerCase().includes(q);
+  if(dbData.type==='DBC'){const M=dbData.msgs.filter(m=>hit(m.name)||m.sigs.some(s=>hit(s.name)));
+    $('dbOut').innerHTML=`<p class="mute">${dbData.msgs.length} mesazhe, ${dbData.msgs.reduce((a,m)=>a+m.sigs.length,0)} sinjale</p>`+M.slice(0,400).map(m=>`<div style="margin-top:10px"><b class="v">${esc(m.name)}</b> <span class="mute">ID ${m.id} · ${m.dlc} byte · ${esc(m.node)}</span>${dbData.cm.bo[m.id]?`<br><span class="mute">${esc(dbData.cm.bo[m.id])}</span>`:''}${m.sigs.filter(s=>!q||hit(s.name)||hit(m.name)).map(s=>`<div class="fld" style="grid-template-columns:1fr;padding:4px 0"><div><span class="v">${esc(s.name)}</span> <span class="mute">${s.len?s.len+' bit':''} ${s.unit?'· '+esc(s.unit):''}${s.min!=null?' · ['+esc(s.min)+'…'+esc(s.max)+']':''}</span></div></div>`).join('')}</div>`).join('');
+  }else if(dbData.type==='JSON'){const R2=dbData.rows.filter(r=>hit(r.k)||hit(r.v));
+    $('dbOut').innerHTML=`<p class="mute">${dbData.rows.length} fusha</p><div class="scroll"><table>${R2.slice(0,800).map(r=>`<tr><td class="v">${esc(r.k)}</td><td>${esc(r.v)}</td></tr>`).join('')}</table></div>`;
+  }else{const I=dbData.items.filter(x=>hit(x.short)||hit(x.long));
+    $('dbOut').innerHTML=`<p class="mute">${dbData.items.length} elemente</p><div class="scroll"><table><tr><th>Lloji</th><th>Emri</th><th>Përshkrimi</th></tr>${I.slice(0,800).map(x=>`<tr><td class="mute">${esc(x.kind)}</td><td class="v">${esc(x.short)}</td><td>${esc(x.long)}</td></tr>`).join('')}</table></div>`}
+}
+
+const R={prof:renderProf,ecu:renderEcus,fw:renderFw,imp:renderScanSel,cmp:renderCmp,mbux:renderMbux,db:renderDb};
 function show(t){document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));R[t]&&R[t]()}
 $('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.t)};
 function renderAll(){renderVehSel();renderScanSel();renderProf();renderEcus();renderCmp();renderMbux()}
