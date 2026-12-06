@@ -50,7 +50,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <div class="row"><label for="vehSel" style="margin:0">Vetura</label><select id="vehSel" style="width:auto;max-width:280px"></select><button id="bNewVeh" class="x">Veturë e re</button></div>
 </div>
 <nav id="nav" class="noprint">
-  <button data-t="prof" class="on">Profili</button><button data-t="ecu">Njësitë (ECU)</button><button data-t="fw">Firmware</button><button data-t="imp">Import / Manual</button><button data-t="cmp">Krahasimi</button><button data-t="mbux">MBUX Kore → Evropë</button><button data-t="db">Baza (DBC/ODX)</button><button data-t="about">Rreth modulit</button>
+  <button data-t="prof" class="on">Profili</button><button data-t="ecu">Njësitë (ECU)</button><button data-t="fw">Firmware</button><button data-t="imp">Import / Manual</button><button data-t="cmp">Krahasimi</button><button data-t="mbux">MBUX Kore → Evropë</button><button data-t="db">Baza (DBC/ODX)</button><button data-t="dbserver">Backend ODX/PDX</button><button data-t="about">Rreth modulit</button>
 </nav>
 
 <!-- PROFILI -->
@@ -170,6 +170,18 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   </div>
 </section>
 
+<section id="t-dbserver" class="tab">
+  <div class="card">
+    <h2>Menaxheri i databazave diagnostikuese</h2>
+    <p class="mute">Analizë offline e skedarëve të autorizuar PDX, ODX-D dhe DBC. Nuk dërgon komanda në veturë dhe nuk konfirmon automatikisht përputhshmërinë me MBUX.</p>
+    <p id="dbStatus" role="status">Kontrollo backend-in lokal.</p>
+    <label for="dbServerFile">Skedari (maksimumi 32 MiB)</label>
+    <input id="dbServerFile" type="file" accept=".pdx,.odx,.odx-d,.dbc">
+    <div class="row"><button id="dbInspect" class="pri">Analizo databazën</button><button id="dbExport" disabled>Eksporto JSON</button></div>
+    <label for="dbQuery">Filtro rezultatin</label><input id="dbQuery" placeholder="Emër ECU, shërbimi ose sinjali">
+    <pre id="dbOutput" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+  </div>
+</section>
 <!-- RRETH -->
 <section id="t-about" class="tab">
   <div class="card">
@@ -536,7 +548,34 @@ function renderDb(){if(!dbData){$('dbOut').innerHTML='<p class="mute">Zgjidh nj�
     $('dbOut').innerHTML=`<p class="mute">${dbData.items.length} elemente</p><div class="scroll"><table><tr><th>Lloji</th><th>Emri</th><th>Përshkrimi</th></tr>${I.slice(0,800).map(x=>`<tr><td class="mute">${esc(x.kind)}</td><td class="v">${esc(x.short)}</td><td>${esc(x.long)}</td></tr>`).join('')}</table></div>`}
 }
 
-const R={prof:renderProf,ecu:renderEcus,fw:renderFw,imp:renderScanSel,cmp:renderCmp,mbux:renderMbux,db:renderDb};
+let dbResult=null;
+function dbLocal(){return location.protocol==='http:'&&['127.0.0.1','localhost'].includes(location.hostname)&&location.port==='8765'}
+async function dbStatus(){
+  if(!dbLocal()){$('dbStatus').textContent='Nise backend-in në PC dhe hap http://127.0.0.1:8765/mercedes.html. Faqja online nuk ka qasje te Python.';return}
+  try{const r=await fetch('/api/status');if(!r.ok)throw Error('Backend joaktiv');$('dbStatus').textContent='Backend aktiv · analizë offline · pa lidhje me veturën.'}catch(e){$('dbStatus').textContent=e.message}
+}
+function dbRender(){
+  if(!dbResult)return;
+  const q=$('dbQuery').value.toLowerCase();
+  const v={...dbResult};
+  for(const k of ['ecus','messages'])if(v[k])v[k]=v[k].filter(x=>JSON.stringify(x).toLowerCase().includes(q));
+  $('dbOutput').textContent=JSON.stringify(v,null,2)
+}
+$('dbQuery').oninput=dbRender;
+$('dbExport').onclick=()=>{if(dbResult)download('diagnostic-database.json',JSON.stringify(dbResult,null,2),'application/json')};
+$('dbInspect').onclick=async()=>{
+  const f=$('dbServerFile').files[0];
+  if(!dbLocal()||!f){$('dbStatus').textContent='Kërkohet backend lokal dhe skedar.';return}
+  if(f.size>32*1024*1024){$('dbStatus').textContent='Skedari tejkalon 32 MiB.';return}
+  dbResult=null;$('dbExport').disabled=true;$('dbOutput').textContent='';$('dbInspect').disabled=true;
+  try{
+    const r=await fetch('/api/inspect',{method:'POST',headers:{'X-Filename':encodeURIComponent(f.name)},body:f});
+    const j=await r.json();if(!r.ok)throw Error(j.error);
+    dbResult=j;$('dbExport').disabled=false;dbRender();$('dbStatus').textContent='Analiza përfundoi. Përputhshmëria me veturën mbetet e pakonfirmuar.'
+  }catch(e){$('dbStatus').textContent=e.message}finally{$('dbInspect').disabled=false}
+};
+
+const R={dbserver:dbStatus,prof:renderProf,ecu:renderEcus,fw:renderFw,imp:renderScanSel,cmp:renderCmp,mbux:renderMbux,db:renderDb};
 function show(t){document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));R[t]&&R[t]()}
 $('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.t)};
 function renderAll(){renderVehSel();renderScanSel();renderProf();renderEcus();renderCmp();renderMbux()}
@@ -546,7 +585,7 @@ if(!D.veh.some(v=>v.tag==='gla'))D.veh.unshift(glaVeh());
 const qp=new URLSearchParams(location.search),carParam=qp.get('car');
 if(carParam){let v=D.veh.find(x=>x.carId===carParam);if(!v){v=D.veh.find(x=>x.tag==='gla'&&!x.carId);if(v)v.carId=carParam}if(v)D.active=v.id}
 useVeh(D.active||D.veh[0].id);save();$('iDate').value=today();renderAll();
-const tp=qp.get('tab');show(['prof','ecu','imp','cmp','mbux','about'].includes(tp)?tp:'prof');
+const tp=qp.get('tab');show(['prof','ecu','imp','cmp','mbux','about','db','fw','dbserver'].includes(tp)?tp:'prof');
 window.__t={getD:()=>D,getV:()=>V,useVeh,parseAny,compareScans,mbAnalysis,renderAll,show,demoVeh,setMan,eff,stOf};
 }
 </script>

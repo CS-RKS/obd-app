@@ -33,3 +33,20 @@ Rastet ndahen sipas markës (selektori "Rasti"). Për Mercedes shtohen:
 Vetëm lexim. Profil i editueshëm i veturës (vlera origjinale + korrigjimi me datë), lista e njësive (ECU) me kërkim, filtra, detaje, kode gabimesh dhe të dhëna të papërpunuara, import CSV/JSON/tekst (OBDeleven, XENTRY, ekrani i MBUX), futje manuale, import nga leximi i Auto Diagnostika (ELM327: VIN, DTC dhe identifikuesit UDS F187/F189/F191 të moduleve 7E0–7E7), krahasim i dy skanimeve dhe analiza "MBUX — Kore → Evropë" (E konfirmuar vetëm me dokument për PN + firmware; përndryshe "Kërkon verifikim"). Tabi **Firmware / Versionet** (PN/HW/SW për çdo njësi, me burim, i shkarkueshëm) dhe shikuesi **Baza (DBC/ODX)** — hap vetëm-lexim skedarë DBC/ODX/XML/JSON që përdoruesi i ka të autorizuar, pa sjellë asnjë të dhënë Mercedes dhe pa prodhuar vlera kodimi. Statuset: Lexuar nga vetura / Importuar / Futur manualisht / E panjohur. Nuk ka modul konvertimi rajoni, variant coding, shkrim, flash, DoIP apo J2534 — jashtë mundësive të shfletuesit dhe jashtë qëllimit të mjetit. Nuk ka komanda për kodim, flash, rajon, fshirje gabimesh ose licenca. odxtools nuk aktivizohet: projekti nuk ka skedarë ODX/PDX të autorizuar.
 
 Hosting: Cloudflare Pages → obd.cs-rks.com (pa build, direktoria rrënjë `/`).
+
+## Backend lokal (PC/Mac) – analizë databazash
+Në rrënjën e repository:
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+python backend/server.py
+```
+Hap http://127.0.0.1:8765/mercedes.html → Backend ODX/PDX.
+Importo vetëm skedarë të besuar që ke të drejtë t'i përdorësh. Rezultati përmban inventar ECU/shërbimesh ose CAN/sinjalesh, SHA-256, filtër dhe eksport JSON. Nuk është provë për përputhshmërinë me firmware.
+Backend-i lidhet vetëm me loopback; nuk është i ekspozuar në LAN ose Cloudflare Pages. Nuk lidh veturën dhe nuk kryen kodim, flash, apo aktivizim licence. SMR-D nuk mbështetet ende. Lidhja live kërkon identifikimin e adapterit dhe transportit.
+
+### Adapterët e përdoruesit
+- HH OBD Advanced: adapter i tipit ELM327, Bluetooth Classic/BLE i pakonfirmuar; përdoret për OBD-II bazë vetëm nëse transporti është kompatibil. Qasja MBUX nuk është verifikuar.
+- OBDeleven 2 NextGen: vazhdon për Audi/VW; mbështetja zyrtare Mercedes kërkon OBDeleven 3 (https://obdeleven.com/blog/post/FR/EUR/introducing-mercedes-benz). Nuk është transport live i integruar në backend.
